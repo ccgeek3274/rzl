@@ -7,6 +7,8 @@ import { crUrl, useAction, useIsAdmin, useSeason } from '../../lib/hooks';
 import { fmtDate, fmtTs } from '../../lib/format';
 import { eloRefreshStep } from '../../lib/eloRefresh';
 import { useBatch } from '../../components/BatchRunner';
+import { ExportButton } from '../../export/ExportButton';
+import { tournamentsExport } from '../../export/reports';
 import { useSeasonId } from './SeasonLayout';
 
 const GROUPS = ['A', 'B', 'C'];
@@ -79,9 +81,15 @@ export function TournamentsTab() {
   return (
     <>
       {batch.view}
+      {!admin && data && (
+        <Space style={{ marginBottom: 12 }}>
+          <ExportButton title="Export turnajů" tab={tournamentsExport(data, crUrl)} />
+        </Space>
+      )}
       {admin && (
       <Card size="small" style={{ marginBottom: 12 }}>
         <Space wrap>
+          {data && <ExportButton title="Export turnajů" tab={tournamentsExport(data, crUrl)} />}
           <Button icon={<SearchOutlined />} loading={discover.isPending} onClick={() => discover.mutate(undefined)}>
             Zjistit nové turnaje
           </Button>

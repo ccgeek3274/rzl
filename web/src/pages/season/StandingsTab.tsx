@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Popover, Segmented, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
-import { DownloadOutlined, EditOutlined, PrinterOutlined } from '@ant-design/icons';
+import { EditOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { CATEGORIES, rankRows, seasonCategories, type Category, type StandingRow } from '../../../../shared/rzl';
 import type { RoundDto, StandingDto } from '../../../../shared/types';
-import { fold, matchesRzlId, rzlId } from '../../../../shared/text';
+import { fold, matchesRzlId } from '../../../../shared/text';
 import { api } from '../../lib/api';
 import { useAction, useIsAdmin, usePlayerDrawer, useSeason, useStandings } from '../../lib/hooks';
 import { PlayerName } from '../../components/PlayerName';
-import { downloadCsv, fmtDate, fmtNum } from '../../lib/format';
+import { fmtDate, fmtNum } from '../../lib/format';
+import { ExportButton } from '../../export/ExportButton';
+import { FILL_WEB, officialReport, standingsExport } from '../../export/reports';
 import { useSeasonId } from './SeasonLayout';
 
 const POSTUP_COLOR: Record<string, string> = { '1.10': '#cf1322', '1.2': '#389e0d' };
@@ -52,6 +54,26 @@ function RoundHeader({ seasonId, round, editable }: { seasonId: number; round: R
 }
 
 const sub = (title: string) => ({ title, className: 'sub-th' as const });
+
+const FILL_KEY = 'rzl.standings.fill';
+function useStoredFlag(key: string): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => {
+    try {
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const set = (x: boolean) => {
+    setV(x);
+    try {
+      localStorage.setItem(key, x ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+  };
+  return [v, set];
+}
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 
 export function StandingsTab() {
@@ -65,6 +87,7 @@ export function StandingsTab() {
   const [q, setQ] = useState('');
   const [clubs, setClubs] = useState<string[]>([]);
   const [years, setYears] = useState<number[]>([]);
+  const [fill, setFill] = useStoredFlag(FILL_KEY);
 
   const cats = seasonCategories(!!season?.settings.hd8);
   const rounds = data?.rounds ?? [];
@@ -94,6 +117,7 @@ export function StandingsTab() {
       fixed: 'left',
       width: 210,
       ellipsis: true,
+      onCell: (r) => ({ style: fill && FILL_WEB[r.gender ?? ''] ? { background: FILL_WEB[r.gender ?? ''] } : undefined }),
       render: (_, r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <PlayerName
@@ -193,20 +217,13 @@ export function StandingsTab() {
   ];
   const tableWidth = 48 + 210 + 62 + 56 + 56 + 120 + 64 + 62 + 62 + 44 + 104 + playedRounds.length * 92;
 
-  const exportCsv = () => {
-    const head = ['Pořadí', 'Jméno', 'RŽL ID', 'VT', 'RŽL Elo', 'Rapid Elo', 'Elo', 'Oddíl', 'Reg.číslo', 'Nar.', 'Kat.', 'Poč. tur.', 'Celkem body', 'Celkem umístění'];
-    for (const rd of playedRounds) head.push(`${rd.place} ${fmtDate(rd.date)} body`, 'umíst.');
-    const body = rows.map((r) => {
-      const line: (string | number | null)[] = [r.rank, r.name, rzlId(r.playerId), r.marker, r.rzlElo, r.lokRapidElo, r.lokElo, r.club, r.lokId, r.birthYear ? String(r.birthYear).slice(2) : '', r.category, r.nTournaments, fmtNum(r.total), r.placementSum];
-      for (const rd of playedRounds) {
-        const x = r.results[rd.id];
-        line.push(x ? fmtNum(x.points) + (x.counted ? '' : '*') : '', x?.placement ?? '');
-      }
-      return line;
-    });
-    const label = cat === 'all' ? 'celkove' : `kat-${cat}`;
-    downloadCsv(`RZL_${season?.name.replace('/', '-')}_${label}${girls ? '_divky' : ''}.csv`, [head, ...body]);
-  };
+  const exportTab = useMemo(() => (season && data ? standingsExport(season, data) : null), [season, data]);
+  const official = season && data
+    ? [
+        { key: 'official-all', label: 'Oficiální celkové pořadí', hint: 'jako RZL_' + season.startYear + '.pdf', build: () => officialReport(season, data, false) },
+        { key: 'official-cat', label: 'Oficiální pořadí podle kategorií', hint: 'jako RZL_' + season.startYear + '_kategorie.pdf', build: () => officialReport(season, data, true) },
+      ]
+    : [];
 
   const catTitle = cat === 'all' ? 'Celkové pořadí' : `Kategorie ${CATEGORIES.find((c) => c.id === cat)?.label}`;
 
@@ -229,12 +246,10 @@ export function StandingsTab() {
             Zrušit filtr oddílu / roku
           </Button>
         )}
-        <Button icon={<DownloadOutlined />} onClick={exportCsv}>
-          CSV
-        </Button>
-        <Button icon={<PrinterOutlined />} onClick={() => window.print()}>
-          Tisk
-        </Button>
+        <Space size={6}>
+          <Switch size="small" checked={fill} onChange={setFill} /> podbarvit H/D
+        </Space>
+        <ExportButton title="Export pořadí" tab={exportTab} defaultKeys={[girls && cat === 'all' ? 'girls' : cat]} official={official} fill={fill} />
       </Space>
       <Typography.Title level={5} style={{ margin: '0 0 4px' }}>
         {catTitle}

@@ -83,4 +83,8 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   v Kontrole nejsou (mají vlastní záložky); nerozhodnuté instance jsou jedna souhrnná chyba `inst-open`.
 - Historie rozhodnutí (Kontrola → Historie): každé rozhodnutí / oprava v API zapíše řádek do `decision_log` (`logDecision`
   v `worker/lib/log.ts`) – párování, LOK, pohlaví, řádky, „V pořádku“, hráč, oddíl, sloučení. Nová akce = přidat zápis.
+- Exporty (`web/src/export/`): sestava = formátově neutrální `Report` (`model.ts`) → PDF (pdfmake, písmo Roboto) / XLSX
+  (ExcelJS) / CSV (`render.ts`); knihovny se načítají až při exportu (dynamický import), víc souborů = ZIP (fflate).
+  `officialReport` = rozložení oficiálních PDF ligy (RZL_YYYY.pdf, RZL_YYYY_kategorie.pdf; „Rapid ELO“ = RŽL Elo),
+  `standingsExport` / `playersExport` / `tournamentsExport` = záložky bez výsledků kol. Dialog `ExportButton`. Test `reports.test.ts`.
 - Příslušnost k regionu: hráč (override) → oddíl/místo → nerozhodnuto (= nepočítá se + chyba v Kontrole).

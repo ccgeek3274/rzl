@@ -7,7 +7,9 @@ import { CATEGORIES } from '../../../../shared/rzl';
 import { fold, matchesRzlId, rzlId } from '../../../../shared/text';
 import { PlayerName } from '../../components/PlayerName';
 import { api } from '../../lib/api';
-import { useIsAdmin, usePlayerDrawer, useSeasonPlayers } from '../../lib/hooks';
+import { useIsAdmin, usePlayerDrawer, useSeason, useSeasonPlayers } from '../../lib/hooks';
+import { ExportButton } from '../../export/ExportButton';
+import { playersExport } from '../../export/reports';
 import { useBatch } from '../../components/BatchRunner';
 import { eloRefreshStep } from '../../lib/eloRefresh';
 import { RegionTag } from '../../components/RegionTag';
@@ -18,6 +20,7 @@ type Filter = 'all' | 'issues' | 'in' | 'undecided' | 'out' | 'nobirth' | 'unreg
 export function PlayersTab() {
   const id = useSeasonId();
   const { data = [], isLoading } = useSeasonPlayers(id);
+  const { data: season } = useSeason(id);
   const drawer = usePlayerDrawer();
   const batch = useBatch();
   const admin = useIsAdmin();
@@ -48,6 +51,7 @@ export function PlayersTab() {
     [data, filter, q]
   );
   const clubOptions = useMemo(() => [...new Set(data.map((p) => p.club ?? ''))].sort((a, b) => a.localeCompare(b, 'cs')), [data]);
+  const exportTab = useMemo(() => (season && data.length ? playersExport(season, data, admin) : null), [season, data, admin]);
   const n = (f: Filter) => data.filter((p) => (f === 'issues' ? p.issues > 0 : f === 'in' ? p.eligibility === 'in' : f === 'out' ? p.eligibility === 'out' : f === 'undecided' ? p.eligibility === null : f === 'nobirth' ? !p.birthYear : f === 'unreg' ? !p.lokId : true)).length;
 
   return (
@@ -68,6 +72,7 @@ export function PlayersTab() {
           ]}
         />
         <Input.Search allowClear placeholder="Hledat jméno / LOK / RŽL ID" style={{ width: 240 }} onChange={(e) => setQ(e.target.value)} />
+        <ExportButton title="Export hráčů" tab={exportTab} defaultKeys={['all']} />
         {admin && (
         <>
         <Button icon={<TeamOutlined />} disabled={batch.running} onClick={() => batch.loop('Doplňuji údaje hráčů', () => api.post(`/seasons/${id}/enrich`, { limit: 10 }))}>
