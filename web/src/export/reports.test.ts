@@ -43,6 +43,8 @@ const row = (playerId: number, name: string, gender: 'M' | 'F', birthYear: numbe
   lokElo: null,
   lokRapidElo: null,
   postup: null,
+  postupElo: null,
+  kp: false,
 });
 const data = {
   rounds,
@@ -80,6 +82,25 @@ describe('official sheet', () => {
     expect(cell(small[7]).v).toBe('25');
     expect(s.columns.map((c) => c.head[0])).not.toContain('VT');
     expect(s.columns[6].head).toEqual(['D']);
+  });
+
+  it('advancement: direct red with its Elo, places green in the category sheet only, unranked without a number', () => {
+    const rows = [
+      { ...data.rows[0], postup: '1.2', postupElo: 1450 },
+      { ...data.rows[1], kp: true },
+      { ...data.rows[2], postup: 'mcr', rank: 0, nTournaments: 0, results: {}, total: 0 },
+    ];
+    const all = officialReport(season, { ...data, rows }, false).sections[0].rows;
+    expect(cell(all[0][1]).fill).toBe(FILL.PP);
+    expect(cell(all[0][3])).toMatchObject({ v: 1450, color: '00A651' });
+    expect(cell(all[1][1]).fill).toBe(FILL.F); // no green in the overall sheet
+    expect(cell(all[1][3]).v).toBeNull(); // ELO only for direct advancement
+    expect(cell(all[2][3]).v).toBe('MČR');
+    expect(cell(all[2][0]).v).toBeNull();
+    const cat = officialReport(season, { ...data, rows }, true).sections[0].rows;
+    expect(cell(cat[1][1]).fill).toBe(FILL.KP);
+    const tab = standingsExport(season, { ...data, rows }).build(['all'], { fill: false }).sections[0].rows;
+    expect(tab.map((r) => cell(r[r.length - 1]).v)).toEqual(['PP ELO 1.2.', 'KP', 'PP MČR']);
   });
 
   it('by category: re-ranked sections', () => {
@@ -169,7 +190,7 @@ describe('renderers', () => {
     expect(tables).toHaveLength(2);
     expect(tables[0].table!.headerRows).toBe(2); // title + header
     expect(tables[1].pageBreak).toBe('before');
-    expect(tables[0].table!.body[0]).toHaveLength(13); // RŽL ID left out
+    expect(tables[0].table!.body[0]).toHaveLength(14); // RŽL ID left out
   });
 
   it('XLSX: a sheet per set, merged round headers, numbers stay numbers', async () => {

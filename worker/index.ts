@@ -5,6 +5,7 @@ import { players } from './routes/players';
 import { tournaments } from './routes/tournaments';
 import { clubs } from './routes/clubs';
 import { instances } from './routes/instances';
+import { postup } from './routes/postup';
 import type { AppEnv } from './types';
 import { authMiddleware, login, logout } from './lib/auth';
 
@@ -18,6 +19,7 @@ app.get('/auth/me', (c) => c.json({ admin: c.get('admin') }));
 app.post('/auth/login', login);
 app.post('/auth/logout', logout);
 app.route('/seasons', seasons);
+app.route('/seasons', postup);
 app.route('/players', players);
 app.route('/clubs', clubs);
 app.route('/', tournaments);

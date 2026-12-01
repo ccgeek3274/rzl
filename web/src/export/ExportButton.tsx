@@ -170,8 +170,8 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
           )}
           {isOfficial && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Rozložení podle oficiálních PDF ligy: všechna kola, započtené výsledky velkým písmem, jména podbarvená. Barvy přímého postupu zatím
-              nejsou.
+              Rozložení podle oficiálních PDF ligy: všechna kola, započtené výsledky velkým písmem, jména podbarvená – přímý postup červeně (Elo
+              ve sloupci ELO), postupová místa zeleně (jen podle kategorií).
             </Typography.Text>
           )}
         </Space>

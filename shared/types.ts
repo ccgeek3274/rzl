@@ -80,7 +80,12 @@ export type StandingDto = {
   rzlElo: number | null;
   lokElo: number | null;
   lokRapidElo: number | null;
+  /** Direct advancement: '1.10' | '1.2' | 'mcech' | 'mcr' (shared/postup.ts). */
   postup: string | null;
+  /** Elo ČR standard of an Elo advancement. */
+  postupElo: number | null;
+  /** On an advancement place to KP within the category. */
+  kp: boolean;
 };
 
 export type EntryDto = {
@@ -134,6 +139,9 @@ export type SeasonPlayerDto = {
   chesscz: ChessczInfo | null;
   chessczAt: number | null;
   postup: string | null;
+  postupElo: number | null;
+  /** Added to the season by hand (from chess.cz). */
+  added: boolean;
   note: string | null;
   issues: number;
 };
@@ -276,3 +284,24 @@ export type HistoryDto = {
   tournamentId: number | null;
   instanceId: number | null;
 };
+
+/** Candidate for a direct advancement by Elo (Nastavení → Postupy). */
+export type EloPostupItem = {
+  lokId: number;
+  /** null = not in the records yet (added from chess.cz on confirm). */
+  playerId: number | null;
+  name: string;
+  birthYear: number | null;
+  category: Category;
+  club: string | null;
+  elo: number;
+  limit: number;
+  /** new = gets the advancement, new-player = also added from chess.cz, has = already has one (kept). */
+  status: 'new' | 'new-player' | 'has';
+  current: string | null;
+  /** Gender only guessed from the surname (not in the records); checked on chess.cz on confirm. */
+  genderGuess: boolean;
+  /** Elo from the last refresh (the player's chess.cz club is not one of the region's), not from this scan. */
+  stale: boolean;
+};
+export type EloScanStep = { done: boolean; clubsDone: string[]; total: number; remaining: number; items?: EloPostupItem[]; warning?: string | null };

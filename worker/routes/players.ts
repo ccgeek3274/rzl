@@ -16,7 +16,7 @@ import type { AppEnv } from '../types';
 
 export const players = new Hono<AppEnv>();
 
-export function playerDto(p: PlayerRow, extra: { startYear: number; hd8?: boolean; tournaments: number; rzlElo: number | null; postup: string | null; issues: number; otherNames?: string[] }): SeasonPlayerDto {
+export function playerDto(p: PlayerRow, extra: { startYear: number; hd8?: boolean; tournaments: number; rzlElo: number | null; postup: string | null; postupElo?: number | null; added?: boolean; issues: number; otherNames?: string[] }): SeasonPlayerDto {
   return {
     id: p.id,
     otherNames: extra.otherNames ?? [],
@@ -39,6 +39,8 @@ export function playerDto(p: PlayerRow, extra: { startYear: number; hd8?: boolea
     chesscz: chessczOf(p),
     chessczAt: p.chesscz_at,
     postup: extra.postup,
+    postupElo: extra.postupElo ?? null,
+    added: !!extra.added,
     note: p.note,
     issues: extra.issues,
   };
@@ -61,6 +63,8 @@ export function seasonPlayersView(L: LoadedSeason): SeasonPlayerDto[] {
         tournaments: count.get(p.id) ?? 0,
         rzlElo: steps?.length ? steps[steps.length - 1].after : null,
         postup: L.postup.get(p.id)?.postup ?? null,
+        postupElo: L.postup.get(p.id)?.postup_elo ?? null,
+        added: L.postup.get(p.id)?.added_at != null,
         issues: issues.get(p.id) ?? 0,
         otherNames: L.otherNames.get(p.id) ?? [],
       });
@@ -146,9 +150,9 @@ players.get('/:id', async (c) => {
         oppPlayerId: o?.player_id ?? null,
       };
     });
-  const sp = seasonId ? await c.env.DB.prepare('SELECT postup FROM season_players WHERE season_id = ? AND player_id = ?').bind(seasonId, id).first<{ postup: string | null }>() : null;
+  const sp = seasonId ? await c.env.DB.prepare('SELECT postup, postup_elo, added_at FROM season_players WHERE season_id = ? AND player_id = ?').bind(seasonId, id).first<{ postup: string | null; postup_elo: number | null; added_at: number | null }>() : null;
   const dto: PlayerDetailDto = {
-    player: playerDto(p, { startYear: season?.start_year ?? new Date().getFullYear(), hd8: settings.hd8, tournaments: rows.results.length, rzlElo: elo.length ? elo[elo.length - 1].after : null, postup: sp?.postup ?? null, issues: 0 }),
+    player: playerDto(p, { startYear: season?.start_year ?? new Date().getFullYear(), hd8: settings.hd8, tournaments: rows.results.length, rzlElo: elo.length ? elo[elo.length - 1].after : null, postup: sp?.postup ?? null, postupElo: sp?.postup_elo ?? null, added: sp?.added_at != null, issues: 0 }),
     instances: insts.results.map((i) => ({
       id: i.id,
       status: i.status,
@@ -270,7 +274,11 @@ players.post('/:id/merge', async (c) => {
   });
   await moveInstances(db, sourceId, id);
   const stmts = [
-    db.prepare('INSERT OR IGNORE INTO season_players (season_id, player_id, postup, note) SELECT season_id, ?, postup, note FROM season_players WHERE player_id = ?').bind(id, sourceId),
+    db
+      .prepare(
+        'INSERT OR IGNORE INTO season_players (season_id, player_id, postup, postup_elo, note, added_at) SELECT season_id, ?, postup, postup_elo, note, added_at FROM season_players WHERE player_id = ?'
+      )
+      .bind(id, sourceId),
     db.prepare('DELETE FROM players WHERE id = ?').bind(sourceId),
     db
       .prepare(

@@ -28,3 +28,13 @@ export async function acquire(db: D1Database, id: GateId): Promise<boolean> {
 export async function block(db: D1Database, id: GateId, ms: number): Promise<void> {
   await db.prepare('UPDATE rate_gate SET blocked_until = ? WHERE id = ?').bind(Date.now() + ms, id).run();
 }
+
+/** "chess.cz neodpovídá – další pokus v 20:15" (Prague time) while blocked, else a generic retry message. */
+export async function unavailableMessage(db: D1Database, id: GateId, name: string): Promise<string> {
+  const row = await db.prepare('SELECT blocked_until FROM rate_gate WHERE id = ?').bind(id).first<{ blocked_until: number }>();
+  if (row && row.blocked_until > Date.now()) {
+    const at = new Date(row.blocked_until).toLocaleTimeString('cs-CZ', { timeZone: 'Europe/Prague', hour: '2-digit', minute: '2-digit' });
+    return `${name} neodpovídá – aplikace ho chvíli nechává odpočinout (ochrana proti zablokování), další pokus v ${at}`;
+  }
+  return `${name} není dostupné, zkuste to za chvíli`;
+}

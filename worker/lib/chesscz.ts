@@ -2,6 +2,22 @@
 import { acquire, block } from './gate';
 
 const BASE = 'https://api.chess.cz/api';
+
+/**
+ * GET through the rate gate. A timeout / network error is tried once more (a single slow answer is common); only when the
+ * retry fails too is chess.cz left alone for 10 minutes. null = gate closed or both attempts failed.
+ */
+async function fetchGated(db: D1Database, url: string, timeoutMs: number): Promise<Response | null> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (!(await acquire(db, 'chesscz'))) return null;
+    try {
+      return await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    } catch {
+      if (attempt === 2) await block(db, 'chesscz', 10 * 60_000);
+    }
+  }
+  return null;
+}
 const TTL_MS = 7 * 24 * 3600 * 1000;
 
 export type ChessczMember = {
@@ -34,14 +50,8 @@ export async function getMember(db: D1Database, lokId: number, force = false): P
     const data = JSON.parse(cached.payload) as ChessczMember | null;
     return data ? { status: 'ok', data: { ...data, gender: normGender(data.gender) } } : { status: 'notfound' };
   }
-  if (!(await acquire(db, 'chesscz'))) return { status: 'unavailable', error: 'chess.cz: zkuste to za chvíli' };
-  let res: Response;
-  try {
-    res = await fetch(BASE + key, { signal: AbortSignal.timeout(10_000) });
-  } catch (e) {
-    await block(db, 'chesscz', 10 * 60_000);
-    return { status: 'unavailable', error: 'chess.cz neodpovídá' };
-  }
+  const res = await fetchGated(db, BASE + key, 10_000);
+  if (!res) return { status: 'unavailable', error: 'chess.cz neodpovídá, zkuste to za chvíli' };
   let data: ChessczMember | null = null;
   if (res.status === 404) data = null;
   else if (!res.ok) return { status: 'unavailable', error: `chess.cz chyba ${res.status}` };
@@ -61,21 +71,15 @@ export type ChessczClubMember = Omit<ChessczMember, 'gender' | 'clubName' | 'clu
 
 /** All members of a club in one request (always fresh: used by the Elo refresh). null = chess.cz unavailable. */
 export async function getClubMembers(db: D1Database, code: string): Promise<ChessczClubMember[] | null> {
-  if (!(await acquire(db, 'chesscz'))) return null;
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}/clubs/${encodeURIComponent(code)}/members`, { signal: AbortSignal.timeout(15_000) });
-  } catch {
-    await block(db, 'chesscz', 10 * 60_000);
-    return null;
-  }
+  const res = await fetchGated(db, `${BASE}/clubs/${encodeURIComponent(code)}/members`, 15_000);
+  if (!res) return null;
   if (res.status === 404) return [];
   if (!res.ok) return null;
   const j = (await res.json()) as ChessczClubMember[] | null;
   const list = Array.isArray(j) ? j.filter((m) => m && m.czeId).map((m) => ({ ...m, fullName: m.fullName.trim() })) : [];
   await db
     .prepare('INSERT OR REPLACE INTO chesscz_cache (cache_key, payload, fetched_at) VALUES (?, ?, ?)')
-    .bind(`/clubs/${code}/members`, JSON.stringify(list.map((m) => ({ czeId: m.czeId, fullName: m.fullName, birthYear: m.birthYear }))), Date.now())
+    .bind(`/clubs/${code}/members`, JSON.stringify(list.map((m) => ({ czeId: m.czeId, fullName: m.fullName, birthYear: m.birthYear, czeStdElo: m.czeStdElo || 0 }))), Date.now())
     .run();
   return list;
 }
@@ -87,8 +91,8 @@ export async function cachedMember(db: D1Database, lokId: number): Promise<Chess
   return d ? { ...d, gender: normGender(d.gender) } : null;
 }
 
-/** Club member list (LOK, name, birth year) from the cache only; null = not loaded. */
-export async function cachedClub(db: D1Database, code: string): Promise<{ czeId: number; fullName: string; birthYear: number | null }[] | null> {
+/** Club member list (LOK, name, birth year, Elo ČR standard since the advancement feature) from the cache only; null = not loaded. */
+export async function cachedClub(db: D1Database, code: string): Promise<{ czeId: number; fullName: string; birthYear: number | null; czeStdElo?: number }[] | null> {
   const r = await db.prepare('SELECT payload FROM chesscz_cache WHERE cache_key = ?').bind(`/clubs/${code}/members`).first<{ payload: string }>();
   return r ? JSON.parse(r.payload) : null;
 }

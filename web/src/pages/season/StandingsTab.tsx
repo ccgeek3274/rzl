@@ -10,10 +10,10 @@ import { useAction, useIsAdmin, usePlayerDrawer, useSeason, useStandings } from 
 import { PlayerName } from '../../components/PlayerName';
 import { fmtDate, fmtNum } from '../../lib/format';
 import { ExportButton } from '../../export/ExportButton';
-import { FILL_WEB, officialReport, standingsExport } from '../../export/reports';
+import { nameFillWeb, officialReport, standingsExport } from '../../export/reports';
+import { postupLabel } from '../../../../shared/postup';
 import { useSeasonId } from './SeasonLayout';
 
-const POSTUP_COLOR: Record<string, string> = { '1.10': '#cf1322', '1.2': '#389e0d' };
 
 function RoundHeader({ seasonId, round, editable }: { seasonId: number; round: RoundDto; editable: boolean }) {
   const [open, setOpen] = useState(false);
@@ -114,14 +114,14 @@ export function StandingsTab() {
   const countedCell = (roundId: number) => (r: StandingDto) => ({ className: shadeCounted && r.results[roundId]?.counted ? 'cell-counted' : undefined });
 
   const columns: ColumnsType<StandingDto> = [
-    { title: 'Poř.', key: 'rank', width: 48, fixed: 'left', align: 'right', render: (_, r) => `${r.rank}.` },
+    { title: 'Poř.', key: 'rank', width: 48, fixed: 'left', align: 'right', render: (_, r) => (r.rank ? `${r.rank}.` : <span className="muted">–</span>) },
     {
       title: 'Jméno',
       key: 'name',
       fixed: 'left',
       width: 210,
       ellipsis: true,
-      onCell: (r) => ({ style: fill && FILL_WEB[r.gender ?? ''] ? { background: FILL_WEB[r.gender ?? ''] } : undefined }),
+      onCell: (r) => ({ style: fill && nameFillWeb(r) ? { background: nameFillWeb(r) } : undefined }),
       render: (_, r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <PlayerName
@@ -130,8 +130,17 @@ export function StandingsTab() {
             gender={r.gender}
             genderSource={r.genderSource}
             onClick={() => drawer.open(r.playerId)}
-            style={{ color: r.postup ? POSTUP_COLOR[r.postup] : undefined }}
           />
+          {r.postup && (
+            <Tooltip title={`Přímý postup: ${postupLabel(r.postup)}${r.postupElo ? ` (Elo ${r.postupElo})` : ''}${r.nTournaments ? '' : ' – zatím nehrál'}`}>
+              <span className="postup-tag postup-pp">PP</span>
+            </Tooltip>
+          )}
+          {r.kp && (
+            <Tooltip title="Postupové místo na krajský přebor v kategorii">
+              <span className="postup-tag postup-kp">KP</span>
+            </Tooltip>
+          )}
           {r.marker && <Tag style={{ fontSize: 10, lineHeight: '16px', padding: '0 3px', marginInlineEnd: 0, marginLeft: 'auto' }}>{r.marker}</Tag>}
         </div>
       ),
@@ -276,8 +285,8 @@ export function StandingsTab() {
       <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
         Tučně započítané výsledky, šedě nezapočítané{shadeCounted ? ' (započítané navíc v šedém poli)' : ''}. <span className="badge badge-girl">D</span> dívka, <span className="badge badge-unknown">?</span> pohlaví
         neověřeno. Barva bodů = turnaj <span className="grp-A">A</span> / <span className="grp-B">B</span> /{' '}
-        <span className="grp-C">C</span>. Jméno <span style={{ color: POSTUP_COLOR['1.10'] }}>červeně</span> = přímý postup ELO k 1.10.,{' '}
-        <span style={{ color: POSTUP_COLOR['1.2'] }}>zeleně</span> = k 1.2. {season && season.issueCounts.error > 0 && <Tag color="red">Kontrola hlásí {season.issueCounts.error} chyb</Tag>}
+        <span className="grp-C">C</span>. <span className="postup-tag postup-pp">PP</span> přímý postup (Elo, MČech, MČR),{' '}
+        <span className="postup-tag postup-kp">KP</span> postupové místo v kategorii (s podbarvením červeně / zeleně). {season && season.issueCounts.error > 0 && <Tag color="red">Kontrola hlásí {season.issueCounts.error} chyb</Tag>}
       </Typography.Paragraph>
       <Table<StandingDto>
         className="standings-table"

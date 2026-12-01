@@ -10,11 +10,13 @@ import { api } from '../../lib/api';
 import { useIsAdmin, usePlayerDrawer, useSeason, useSeasonPlayers } from '../../lib/hooks';
 import { ExportButton } from '../../export/ExportButton';
 import { playersExport } from '../../export/reports';
+import { postupLabel } from '../../../../shared/postup';
 import { emptyTableState, tableView, trackTable } from '../../lib/tableView';
 import type { ColumnType } from 'antd/es/table';
 import { useBatch } from '../../components/BatchRunner';
 import { eloRefreshStep } from '../../lib/eloRefresh';
 import { RegionTag } from '../../components/RegionTag';
+import { AddPlayerButton } from './AddPlayerButton';
 import { useSeasonId } from './SeasonLayout';
 
 type Filter = 'all' | 'issues' | 'in' | 'undecided' | 'out' | 'nobirth' | 'unreg';
@@ -80,7 +82,12 @@ export function PlayersTab() {
             name={p.name}
             gender={p.gender}
             genderSource={p.genderSource}
-            extra={p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />}
+            extra={
+              <>
+                {p.postup && <span className="postup-tag postup-pp" title={`Přímý postup: ${postupLabel(p.postup)}`}>PP</span>}
+                {p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />}
+              </>
+            }
           />
           <OtherNames names={p.otherNames} />
         </div>
@@ -194,6 +201,7 @@ export function PlayersTab() {
         <ExportButton title="Export hráčů" tab={exportTab} defaultKeys={['all']} />
         {admin && (
         <>
+        <AddPlayerButton seasonId={id} />
         <Button icon={<TeamOutlined />} disabled={batch.running} onClick={() => batch.loop('Doplňuji údaje hráčů', () => api.post(`/seasons/${id}/enrich`, { limit: 10 }))}>
           Doplnit údaje hráčů
         </Button>

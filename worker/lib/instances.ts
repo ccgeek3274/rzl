@@ -116,7 +116,11 @@ export async function syncPlayerClub(db: D1Database, playerId: number) {
 export async function dropIfOrphan(db: D1Database, playerId: number | null) {
   if (!playerId) return;
   const used = await db
-    .prepare('SELECT (SELECT COUNT(*) FROM player_instances WHERE player_id = ?1) + (SELECT COUNT(*) FROM entries WHERE player_id = ?1) AS n')
+    // A player added to a season by hand or with a direct advancement stays even without tournament rows.
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM player_instances WHERE player_id = ?1) + (SELECT COUNT(*) FROM entries WHERE player_id = ?1)
+            + (SELECT COUNT(*) FROM season_players WHERE player_id = ?1 AND (added_at IS NOT NULL OR postup IS NOT NULL)) AS n`
+    )
     .bind(playerId)
     .first<{ n: number }>();
   if (!used?.n) await db.prepare('DELETE FROM players WHERE id = ?').bind(playerId).run();
@@ -315,7 +319,11 @@ export async function decideLok(db: D1Database, instanceId: number, verdict: Lok
   const provisional =
     !!holder &&
     !(await db
-      .prepare('SELECT (SELECT COUNT(*) FROM player_instances WHERE player_id = ?1) + (SELECT COUNT(*) FROM entries WHERE player_id = ?1) AS n')
+      // A player added to a season by hand or with a direct advancement stays even without tournament rows.
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM player_instances WHERE player_id = ?1) + (SELECT COUNT(*) FROM entries WHERE player_id = ?1)
+            + (SELECT COUNT(*) FROM season_players WHERE player_id = ?1 AND (added_at IS NOT NULL OR postup IS NOT NULL)) AS n`
+    )
       .bind(holder.id)
       .first<{ n: number }>())?.n;
   const others = async () => {

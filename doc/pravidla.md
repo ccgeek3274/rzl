@@ -27,7 +27,14 @@ Kategorie jsou společné pro chlapce i dívky (barva jména: modrá H, žlutá 
 - **K = 25, nový hráč 1000, minimum 900** (2024/25 bylo minimum 800). Rozhodčí přenáší nové Elo jako Rtg do dalšího turnaje.
 - Řetězení „vlastní“ hodnoty mezi turnaji místo Rtg sedí hůř (46/134), proto platí Rtg z turnaje. Odchylky: hráči, kterým
   rozhodčí dal jako Rtg LOK rapid (např. 1530 vs. tabulka 1435). Aplikace takové skoky ukazuje v detailu hráče.
-- Sloupec „ELO“ (klasické) = LOK Elo z chess.cz. „Přímý postup ELO k 1.10./1.2.“ (červené/zelené jméno) se zadává ručně u hráče.
+- Sloupec „ELO“ (klasické) je v oficiální tabulce jen u hráčů s přímým postupem podle Ela: Elo ČR standard, podle kterého postoupili.
+
+## Postupy na krajský přebor — ověřeno ✅ (`RZL_2024_kategorie.pdf`, `RZL_2025_kategorie.pdf`)
+- **Přímý postup** (červeně podbarvené jméno): Elo ČR standard aspoň na limit kategorie podle listiny k 1.10. (Elo v tabulce
+  červeně) nebo k 1.2. (zeleně), nebo výsledek na MČech / MČR. Limity Ela jen pro chlapce – dívky postupují všechny (KP dívek).
+- **Postupová místa** (zeleně, jen tabulka podle kategorií): prvních N hráčů kategorie, hráči s přímým postupem a dívky se
+  přeskakují. N se liší podle kategorie i sezóny (2025/26: HD16, HD14, HD12 po 3; 2024/25 HD16: 6; J, HD10, HD8: 0).
+  2025/26 se stejnými přímými postupy a počty míst dává aplikace přesně stejná zelená jména (9 hráčů).
 
 ## Zjištění z dat 2025/26
 - Chybná LOK ID v chess-results: 2 neregistrovaní hráči mají v turnaji LOK jiného (registrovaného) hráče → vedeni

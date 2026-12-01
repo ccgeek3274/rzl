@@ -41,6 +41,7 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
 - Hlavní tabulka stránky je `<table class="CRs1">`; stránka má vnořené layoutové tabulky. Remíza je `&frac12;`,
   zahraniční jména mají Latin-1 entity (`&ouml;`) — `decodeHtml` v `shared/chessresults.ts`.
 - Rate-limit: chess-results ≥ 1 s mezi požadavky, chess.cz ≥ 350 ms (burst = blokace IP na hodiny). Vše přes `worker/lib/gate.ts`.
+  chess.cz: vypršení času / chyba spojení se jednou zopakuje, teprve druhé selhání zablokuje chess.cz na 10 minut (`fetchGated`).
   Dlouhé dávky (stažení všech turnajů, doplnění hráčů) řídí prohlížeč po jednom požadavku (`BatchRunner`).
 - **Identifikace hráčů = instance** (`shared/identity.ts`, `worker/lib/instances.ts`, záložka Párování). Hráč (root,
   `players`, RŽL ID) vystupuje v turnajích pod instancemi = unikátní (normalizované jméno, LOK z turnaje, normalizovaný
@@ -90,3 +91,10 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   „Podle aktuálních filtrů a řazení“ = `TabView` z karty (u Hráčů nekontrolované filtry/řazení AntD tabulky přes `tableView`
   v `web/src/lib/tableView.ts` – sloupce s filtrem/řazením potřebují `key`). Dialog `ExportButton`. Test `reports.test.ts`.
 - Příslušnost k regionu: hráč (override) → oddíl/místo → nerozhodnuto (= nepočítá se + chyba v Kontrole).
+- **Postupy** (`shared/postup.ts`, `worker/routes/postup.ts`, Nastavení → Přímé postupy): přímý postup `season_players.postup`
+  (`1.10` / `1.2` = Elo ČR standard z listiny k datu, hodnota v `postup_elo`; `mcech` / `mcr`), postupová místa
+  `settings.kp[kategorie]` (přeskakují PP a dívky, `kpPlaces`), limity `settings.ppElo` (jen chlapci). Junioři nepostupují
+  nikam (`advancingCategories`) – do J spadají i dospělí ze seznamů oddílů, takže se do návrhu nedostanou. Hromadně „Podle Ela“:
+  seznamy členů oddílů regionu z chess.cz (oddíl regionu = většina jeho známých hráčů hraje za region, `regionalClubs`), náhled,
+  potvrzení; jen přidává, nikdy neodebírá. Hráč v sezóně = má řádek v turnaji, nebo `season_players.added_at` (přidán z chess.cz
+  podle LOK) / `postup` – takový hráč se nemaže (`dropIfOrphan`) a s PP je v pořadí na konci kategorie bez pořadí (`rank` 0).

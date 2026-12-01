@@ -24,6 +24,10 @@ export type SeasonSettings = {
   scoring: Record<Group, ScoringRule>;
   elo: { k: number; start: number; floor: number };
   hd8: boolean; // separate category HD8 (born ≥ Y-6) instead of ranking them within HD10
+  /** Advancement places to the regional championship (KP) per category (shared/postup.ts). */
+  kp: Partial<Record<Category, number>>;
+  /** Elo ČR standard needed for a direct advancement (přímý postup) per category; boys only (girls advance anyway). */
+  ppElo: Partial<Record<Category, number>>;
 };
 
 export const DEFAULT_SETTINGS: SeasonSettings = {
@@ -31,6 +35,8 @@ export const DEFAULT_SETTINGS: SeasonSettings = {
   scoring: { A: { mult: 2, add: 5 }, B: { mult: 1, add: 2 }, C: { mult: 1, add: 0 } },
   elo: { k: 25, start: 1000, floor: 900 },
   hd8: false,
+  kp: {},
+  ppElo: {},
 };
 
 export function mergeSettings(raw: unknown): SeasonSettings {
@@ -40,6 +46,9 @@ export function mergeSettings(raw: unknown): SeasonSettings {
     scoring: { ...DEFAULT_SETTINGS.scoring, ...(r.scoring ?? {}) },
     elo: { ...DEFAULT_SETTINGS.elo, ...(r.elo ?? {}) },
     hd8: r.hd8 ?? DEFAULT_SETTINGS.hd8,
+    // Junioři advance nowhere (shared/postup.ts): no places, no Elo limit.
+    kp: { ...(r.kp ?? {}), J: undefined },
+    ppElo: { ...(r.ppElo ?? {}), J: undefined },
   };
 }
 
@@ -191,9 +200,15 @@ function compareRows(a: StandingRow, b: StandingRow): number {
   return b.total - a.total || a.placementSum - b.placementSum;
 }
 
-/** Assign ranks in place; equal total + placement sum share the rank. */
+/** Assign ranks in place; equal total + placement sum share the rank. Players without a result (a direct advancement
+ * who has not played yet) are listed at the end without a rank (0). */
 export function rankRows(sorted: StandingRow[]): void {
   sorted.forEach((r, i) => {
+    if (r.nTournaments === 0) {
+      r.rank = 0;
+      r.tied = false;
+      return;
+    }
     const prev = sorted[i - 1];
     if (prev && compareRows(prev, r) === 0) {
       r.rank = prev.rank;

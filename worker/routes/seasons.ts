@@ -176,14 +176,3 @@ seasons.get('/:id/players', async (c) => {
   // Operator notes are internal.
   return c.json(seasonPlayersView(L).map((p) => (c.get('admin') ? p : { ...p, note: null })));
 });
-
-seasons.put('/:id/players/:pid', async (c) => {
-  const body = await c.req.json<{ postup?: string | null; note?: string | null }>();
-  await c.env.DB.prepare(
-    `INSERT INTO season_players (season_id, player_id, postup, note) VALUES (?, ?, ?, ?)
-     ON CONFLICT(season_id, player_id) DO UPDATE SET postup = excluded.postup, note = excluded.note`
-  )
-    .bind(Number(c.req.param('id')), Number(c.req.param('pid')), body.postup || null, body.note || null)
-    .run();
-  return c.json({ ok: true });
-});

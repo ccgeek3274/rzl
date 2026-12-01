@@ -4,16 +4,22 @@ import type { RoundDto, SeasonDto, SeasonPlayerDto, StandingDto, TournamentDto }
 import { rzlId } from '../../../shared/text';
 import type { Cell, CellInput, Column, Group, Report, Run, Section } from './model';
 import { slug } from './model';
+import { isEloPostup, POSTUP_KINDS, postupLabel } from '../../../shared/postup';
 
 export type StandingsData = { rounds: RoundDto[]; bestN: number; rows: StandingDto[] };
 type SeasonInfo = Pick<SeasonDto, 'name' | 'startYear' | 'settings'>;
 
 /** Name background as in the league's sheet: boys blue, girls yellow. */
-export const FILL = { M: '99CCFF', F: 'FFFF00', H8: '66FF66', D8: 'FF99CC' } as const;
+export const FILL = { M: '99CCFF', F: 'FFFF00', H8: '66FF66', D8: 'FF99CC', PP: 'FF0000', KP: '00FF00' } as const;
 const RED = 'FF0000';
+/** Elo of a direct advancement by the list of 1.2. (1.10. is red). */
+const GREEN = '00A651';
 /** The same in the web table (softer). */
 /** Softer than the print colors: the name (dark, bold) stays readable on screen. */
 export const FILL_WEB: Record<string, string> = { M: '#dcecff', F: '#fff5b1' };
+/** Name fill on screen: direct advancement red, advancement place green, else boys blue / girls yellow. */
+export const nameFillWeb = (r: { gender: string | null; postup?: string | null; kp?: boolean }): string | undefined =>
+  r.postup ? '#ffd6d6' : r.kp ? '#c9f2b0' : FILL_WEB[r.gender ?? ''];
 
 /** "HD 14" → "HD14" (sheet / file names, the official sheet). */
 const compact = (label: string) => label.replace(/^HD /, 'HD');
@@ -60,9 +66,10 @@ export function rankedRows(rows: StandingDto[], set: string): StandingDto[] {
 // ─────────────────────────── official sheets (legacy layout) ───────────────────────────
 
 /**
- * The league's sheet (RZL_YYYY.pdf / RZL_YYYY_kategorie.pdf): rank, name (blue / yellow), "Rapid ELO" (= RŽL Elo),
- * ELO (chess.cz standard), club, LOK, D / H8 / D8, born (2 digits), category, tournaments, totals and every round
- * (counted results large, the others small). Direct qualification colors (red / green) are not done yet.
+ * The league's sheet (RZL_YYYY.pdf / RZL_YYYY_kategorie.pdf): rank, name (blue / yellow; red = direct advancement,
+ * green = advancement place – category sheet only), "Rapid ELO" (= RŽL Elo), ELO (only for a direct advancement: the Elo
+ * it was based on, red = list of 1.10., green = 1.2.; MČech / MČR as text), club, LOK, D / H8 / D8, born (2 digits),
+ * category, tournaments, totals and every round (counted results large, the others small).
  */
 export function officialReport(season: SeasonInfo, d: StandingsData, byCategory: boolean): Report {
   const rounds = [...d.rounds].sort((a, b) => a.ordinal - b.ordinal);
@@ -88,12 +95,18 @@ export function officialReport(season: SeasonInfo, d: StandingsData, byCategory:
     { from: 10, span: 2, lines: ['Celkem'] },
     ...rounds.map((rd, i) => ({ from: 12 + 2 * i, span: 2, lines: [rd.place, dateLong(rd.date)] })),
   ];
+  const y = season.startYear;
+  const ppElo = (r: StandingDto): CellInput => {
+    if (!r.postup) return null;
+    if (isEloPostup(r.postup)) return { v: r.postupElo, color: r.postup === '1.10' ? RED : GREEN };
+    return { v: postupLabel(r.postup), size: 5.5 };
+  };
   const row = (r: StandingDto): CellInput[] => {
     return [
-      r.rank,
-      { v: r.name, bold: true, fill: nameFill(r.gender) },
+      r.rank || null,
+      { v: r.name, bold: true, fill: r.postup ? FILL.PP : byCategory && r.kp ? FILL.KP : nameFill(r.gender) },
       r.rzlElo,
-      r.lokElo || null,
+      ppElo(r),
       r.club,
       r.lokId,
       genderMark(r, true),
@@ -127,6 +140,10 @@ export function officialReport(season: SeasonInfo, d: StandingsData, byCategory:
         { text: stateLabel(d), size: 13, bold: true },
         { text: ` - ${countedText(d.bestN, d.rounds.length)}`, size: 8, bold: true },
       ],
+      [{ text: `Přímý postup ELO k 1.10.${y}`, size: 7, bold: true, color: RED }],
+      [{ text: `Přímý postup ELO k 1.2.${y + 1}`, size: 7, bold: true, color: GREEN }],
+      ...(d.rows.some((r) => r.postup === 'mcech' || r.postup === 'mcr') ? [[{ text: 'Přímý postup MČech / MČR (ve sloupci ELO)', size: 7, bold: true, color: RED }]] : []),
+      ...(byCategory && d.rows.some((r) => r.kp) ? [[{ text: 'Postupové místo na krajský přebor', size: 7, bold: true, color: GREEN }]] : []),
     ],
     sections: sections.filter((s) => s.rows.length),
     landscape: true,
@@ -188,7 +205,10 @@ export function standingsExport(season: SeasonInfo, d: StandingsData, view?: Tab
     { head: ['Turnajů'], width: 38, align: 'right' },
     { head: ['Body'], width: 34, align: 'right' },
     { head: ['Umíst.'], width: 36, align: 'right' },
+    { head: ['Postup'], width: 58, align: 'center' },
   ];
+  // "PP ELO 1.10." / "PP MČR" (direct advancement), "KP" (advancement place in the category).
+  const postupText = (r: StandingDto) => (r.postup ? `PP ${POSTUP_KINDS.find((k) => k.id === r.postup)?.short ?? r.postup}` : r.kp ? 'KP' : null);
   const sub = `${stateLabel(d)}, ${countedText(d.bestN, d.rounds.length)} · stav k ${today()}`;
   const section = (label: string, rows: StandingDto[], fill: boolean): Section => ({
     name: compact(label),
@@ -196,7 +216,7 @@ export function standingsExport(season: SeasonInfo, d: StandingsData, view?: Tab
     columns,
     freezeCols: 2,
     rows: rows.map((r) => [
-      r.rank,
+      r.rank || null,
       { v: r.name, fill: fill ? nameFill(r.gender) : undefined },
       rzlId(r.playerId),
       r.rzlElo,
@@ -210,6 +230,7 @@ export function standingsExport(season: SeasonInfo, d: StandingsData, view?: Tab
       r.nTournaments,
       { v: r.total, bold: true },
       r.placementSum,
+      { v: postupText(r), bold: true, color: r.postup ? RED : r.kp ? GREEN : undefined },
     ]),
   });
   return {

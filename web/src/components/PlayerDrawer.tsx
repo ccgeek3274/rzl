@@ -11,6 +11,7 @@ import { PlayerPicker } from './PlayerPicker';
 import { ChevronExpand } from './ExpandIcon';
 import { RegionTag } from './RegionTag';
 import { PlayerName } from './PlayerName';
+import { POSTUP_KINDS, postupLabel } from '../../../shared/postup';
 import { instId, rzlId } from '../../../shared/text';
 import { InstanceStatusTag } from '../pages/season/IdentityTab';
 
@@ -101,7 +102,7 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
     ];
     for (const [k, nv, ov] of cmp) if (nv !== ov || (k === 'gender' && nv && p!.genderSource === 'guess')) body[k] = nv;
     if (Object.keys(body).length) await api.patch(`/players/${p!.id}`, body);
-    if ((v.postup || null) !== p!.postup) await api.put(`/seasons/${seasonId}/players/${p!.id}`, { postup: v.postup || null });
+    if ((v.postup || null) !== p!.postup) await api.put(`/seasons/${seasonId}/players/${p!.id}/postup`, { postup: v.postup || null });
   }, 'Uloženo');
   const chesscz = useAction(() => api.post(`/players/${p!.id}/chesscz`), 'Načteno z chess.cz');
   const merge = useAction((sourceId: number) => api.post(`/players/${p!.id}/merge`, { sourceId }), 'Hráči sloučeni');
@@ -132,6 +133,14 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
             <Tag>{catLabel(p.category)}</Tag>
             <RegionTag value={p.eligibility} />
             {p.rzlElo && <Tag color="blue">RŽL Elo {p.rzlElo}</Tag>}
+            {p.postup && (
+              <Tooltip title="Přímý postup na krajský přebor (tato sezóna)">
+                <Tag color="red">
+                  PP {postupLabel(p.postup)}
+                  {p.postupElo ? ` (${p.postupElo})` : ''}
+                </Tag>
+              </Tooltip>
+            )}
           </Space>
         )
       }
@@ -259,13 +268,13 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
                   ]}
                 />
               </Form.Item>
-              <Form.Item name="postup" label="Přímý postup (tato sezóna)">
+              <Form.Item name="postup" label="Přímý postup (tato sezóna)" extra={p?.category === 'J' ? 'junioři nepostupují' : undefined}>
                 <Select
+                  disabled={p?.category === 'J' && !p?.postup}
                   style={{ width: 160 }}
                   options={[
                     { value: '', label: '—' },
-                    { value: '1.10', label: 'ELO k 1.10.' },
-                    { value: '1.2', label: 'ELO k 1.2.' },
+                    ...POSTUP_KINDS.map((k) => ({ value: k.id, label: k.label })),
                   ]}
                 />
               </Form.Item>

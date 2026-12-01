@@ -1,6 +1,7 @@
 // Loads a season from D1 and runs the shared rules engine (standings, Elo) + data-quality checks.
 import type { CrGame } from '../../shared/chessresults';
-import { categoryOf, computeElo, computeStandings, mergeSettings, roundPlacements, roundPoints, under8Marker, type EloStep, type SeasonSettings, type StPlayer } from '../../shared/rzl';
+import { categoryOf, computeElo, computeStandings, mergeSettings, rankRows, roundPlacements, roundPoints, under8Marker, type EloStep, type SeasonSettings, type StandingRow, type StPlayer } from '../../shared/rzl';
+import { advancingCategories, kpPlaces } from '../../shared/postup';
 import { fold, rzlId, sameRegisteredName, similarNames, splitCrName } from '../../shared/text';
 import type { Issue, ChessczInfo } from '../../shared/types';
 import { fail } from './http';
@@ -101,11 +102,15 @@ export async function loadSeason(db: D1Database, seasonId: number) {
     db
       .prepare(
         `SELECT p.*, c.name AS club_name, c.region AS club_region FROM players p LEFT JOIN clubs c ON c.id = p.club_id
-         WHERE p.id IN (SELECT e.player_id FROM entries e JOIN tournaments t ON t.id = e.tournament_id WHERE t.season_id = ?)`
+         WHERE p.id IN (SELECT e.player_id FROM entries e JOIN tournaments t ON t.id = e.tournament_id WHERE t.season_id = ?1)
+            OR p.id IN (SELECT player_id FROM season_players WHERE season_id = ?1 AND (added_at IS NOT NULL OR postup IS NOT NULL))`
       )
       .bind(seasonId)
       .all<PlayerRow>(),
-    db.prepare('SELECT player_id, postup, note FROM season_players WHERE season_id = ?').bind(seasonId).all<{ player_id: number; postup: string | null; note: string | null }>(),
+    db
+      .prepare('SELECT player_id, postup, postup_elo, note, added_at FROM season_players WHERE season_id = ?')
+      .bind(seasonId)
+      .all<{ player_id: number; postup: string | null; postup_elo: number | null; note: string | null; added_at: number | null }>(),
     db.prepare('SELECT issue_key FROM issue_acks WHERE season_id = ?').bind(seasonId).all<{ issue_key: string }>(),
     db.prepare('SELECT p.*, c.name AS club_name, c.region AS club_region FROM players p LEFT JOIN clubs c ON c.id = p.club_id').all<PlayerRow>(),
     db
@@ -220,10 +225,40 @@ export function sharedRound(a: Map<number, string> | undefined, b: Map<number, s
   return null;
 }
 
+/**
+ * Advancement places (KP) of every category: player ids and the categories where a tie on the last place gives the place
+ * to more players (warning in Kontrola).
+ */
+export function kpView(L: LoadedSeason): { players: Set<number>; ties: { category: string; playerIds: number[] }[] } {
+  const players = new Set<number>();
+  const ties: { category: string; playerIds: number[] }[] = [];
+  const y = L.season.start_year;
+  for (const c of advancingCategories(L.settings.hd8)) {
+    const n = L.settings.kp[c.id] ?? 0;
+    if (!n) continue;
+    const rows = L.standings
+      .filter((r) => categoryOf(L.players.get(r.playerId)?.birth_year, y, L.settings.hd8) === c.id)
+      .map((r) => ({ ...r, gender: L.players.get(r.playerId)?.gender ?? null, postup: L.postup.get(r.playerId)?.postup ?? null }));
+    const res = kpPlaces(rows, n);
+    for (const id of res.players) players.add(id);
+    if (res.tie.length) ties.push({ category: c.id, playerIds: res.tie });
+  }
+  return { players, ties };
+}
+
 /** Standings rows enriched with player data for the UI / exports. */
 export function standingsView(L: LoadedSeason) {
   const y = L.season.start_year;
-  return L.standings.map((r) => {
+  const kp = kpView(L).players;
+  // A direct advancement in the region who has not played yet: at the end, no rank, 0 points.
+  const ranked = new Set(L.standings.map((r) => r.playerId));
+  const unplayed: StandingRow[] = [...L.players.values()]
+    .filter((p) => !ranked.has(p.id) && L.postup.get(p.id)?.postup && eligibility(p) === 'in')
+    .sort((a, b) => playerName(a).localeCompare(playerName(b), 'cs'))
+    .map((p) => ({ playerId: p.id, rank: 0, tied: false, total: 0, placementSum: 0, nTournaments: 0, results: {} }));
+  const rows = [...L.standings, ...unplayed];
+  rankRows(rows);
+  return rows.map((r) => {
     const p = L.players.get(r.playerId)!;
     const cz = chessczOf(p);
     const steps = L.elo.get(r.playerId);
@@ -243,6 +278,8 @@ export function standingsView(L: LoadedSeason) {
       lokElo: cz?.czeStdElo || null,
       lokRapidElo: cz?.czeRapidElo || null,
       postup: L.postup.get(r.playerId)?.postup ?? null,
+      postupElo: L.postup.get(r.playerId)?.postup_elo ?? null,
+      kp: kp.has(r.playerId),
     };
   });
 }
@@ -422,6 +459,18 @@ export function seasonIssues(L: LoadedSeason): Issue[] {
         refs: { playerIds: ids },
       });
     }
+  }
+  // Advancement places: a tie on the last place gives the place to everyone tied – the organizer decides.
+  for (const t of kpView(L).ties) {
+    const names = t.playerIds.map((id) => playerName(L.players.get(id)!)).join(', ');
+    out.push({
+      key: `kp-tie:${t.category}:${t.playerIds.join(',')}`,
+      type: 'player',
+      severity: 'warning',
+      title: `Postupová místa ${t.category === 'J' ? 'Junioři' : `HD ${t.category}`}: shoda na posledním místě`,
+      detail: `${names} – stejné body i součet umístění, vyznačeni jsou všichni. Rozhodne pořadatel (počet míst v Nastavení).`,
+      refs: { playerIds: t.playerIds },
+    });
   }
   const order = { error: 0, warning: 1, info: 2 } as const;
   return out.map((i) => ({ ...i, acked: isAckable(i) && L.acks.has(i.key) })).sort((a, b) => Number(a.acked) - Number(b.acked) || order[a.severity] - order[b.severity]);
