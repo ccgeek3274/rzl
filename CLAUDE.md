@@ -31,8 +31,11 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   nikdy v repu). Přihlášení nastaví podepsanou cookie (HMAC klíčem z hesla, 30 dní, HttpOnly/Secure/SameSite=Strict);
   pokusy omezuje Cloudflare rate limiting (`LOGIN_LIMIT` ve `wrangler.jsonc`). Frontend: `useIsAdmin()`, zámek v hlavičce
   (`AuthButton`); každý nový editační prvek skrýt pro režim prohlížení.
-- Před nasazením: vytvořit D1 (`wrangler d1 create rzl-db`), doplnit `database_id` a `ENVIRONMENT` ve `wrangler.jsonc`,
-  nastavit secret `ADMIN_PASSWORD`.
+- **Produkce: https://rzl.sachytynec.cz** (Worker `rzl`, D1 `rzl-db`, secret `ADMIN_PASSWORD`). Token Cloudflare je v
+  `~/.cloudflare/credentials` (`source` a `export CLOUDFLARE_API_TOKEN`). Nová verze: nejdřív migrace
+  `wrangler d1 migrations apply rzl-db --remote`, pak `npm run build` a `wrangler deploy`. Lokál má vlastní DB
+  (`preview_database_id` ve `wrangler.jsonc`) – `--local` nikdy nesahá na produkci. Import dat do D1: tabulky v pořadí podle
+  cizích klíčů (entries až po player_instances), bez `d1_migrations`, `rate_gate` a `sqlite_sequence`.
 
 ## Gotchas
 - chess-results: `www.` má rozbitý certifikát → vždy `https://chess-results.com/...` (přesměruje na S1–S3 node).
