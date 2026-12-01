@@ -11,6 +11,8 @@
     "build": "vite build",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
+    "backup": "bash scripts/backup-local.sh",
+    "deploy": "bash scripts/deploy.sh",
     "db:migrate:local": "wrangler d1 migrations apply rzl-db --local",
     "db:reset:local": "rm -rf .wrangler/state/v3/d1 && wrangler d1 migrations apply rzl-db --local",
     "db:seed:local": "wrangler d1 execute rzl-db --local --file=data/seed-2025-26.sql",

@@ -3,7 +3,8 @@
   "name": "rzl",
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-01",
-  "workers_dev": true,
+  // Only rzl.sachytynec.cz, no *.workers.dev address.
+  "workers_dev": false,
   "routes": [{ "pattern": "rzl.sachytynec.cz", "custom_domain": true }],
   // Same origin for SPA + API: the Worker runs first only for /api/*,
   // everything else is a static asset with SPA fallback to index.html.
@@ -13,8 +14,12 @@
     "run_worker_first": ["/api/*"]
   },
   "vars": {
-    "ENVIRONMENT": "production"
+    "ENVIRONMENT": "production",
+    // Backups (worker/lib/backup.ts): the D1 export API call; the token is the secret BACKUP_API_TOKEN.
+    "CF_ACCOUNT_ID": "5ba0d7cc5a68236aa70b51ac7c7e2613",
+    "D1_DATABASE_ID": "77ca5713-743f-47ab-988d-1b134509c32a"
   },
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "rzl-backups" }],
   "d1_databases": [
     {
       "binding": "DB",

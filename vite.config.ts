@@ -6,7 +6,18 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   root: 'web',
   plugins: [react()],
-  build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      output: {
+        // React & co. change only with a dependency update: own file, stays cached (immutable /assets/*) across deploys.
+        // antd is left to the default splitting, so the operator's components stay in the lazy chunks.
+        manualChunks: (id: string) => (/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom|@remix-run|@tanstack)\//.test(id) ? 'react' : undefined),
+      },
+    },
+  },
   server: {
     host: true,
     port: 5174,

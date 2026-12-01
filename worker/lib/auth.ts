@@ -45,7 +45,7 @@ export const authMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!admin) {
     const path = c.req.path.replace(/^\/api\/v1/, '');
     const write = c.req.method !== 'GET' && c.req.method !== 'HEAD';
-    const operatorView = /^\/seasons\/\d+\/(instances|issues|history)$/.test(path) || path === '/players/search';
+    const operatorView = /^\/seasons\/\d+\/(instances|issues|history)$/.test(path) || path === '/players/search' || path.startsWith('/backups');
     if ((write && !path.startsWith('/auth/')) || operatorView) return c.json({ error: 'Pro změny se přihlaste (zámek vpravo nahoře)' }, 401);
   }
   await next();

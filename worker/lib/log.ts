@@ -1,7 +1,7 @@
 // History of the operator's decisions (decision_log), shown on Kontrola → Historie.
 import { now } from './http';
 
-export type LogKind = 'pairing' | 'lok' | 'gender' | 'entry' | 'ack' | 'club' | 'player' | 'merge';
+export type LogKind = 'pairing' | 'lok' | 'gender' | 'entry' | 'ack' | 'club' | 'player' | 'merge' | 'backup';
 
 export type LogEntry = {
   seasonId?: number | null;

@@ -7,6 +7,11 @@ export type Bindings = {
   ADMIN_PASSWORD?: string;
   /** Cloudflare rate limiting of login attempts (wrangler.jsonc `ratelimits`). */
   LOGIN_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  /** Backups (worker/lib/backup.ts): R2 bucket rzl-backups, the D1 export API token (secret) and ids for the API call. */
+  BACKUPS?: R2Bucket;
+  BACKUP_API_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
+  D1_DATABASE_ID?: string;
 };
 
 export type AppEnv = { Bindings: Bindings; Variables: { admin: boolean } };

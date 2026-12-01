@@ -13,7 +13,9 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
 
 ## Příkazy
 - `npm run dev` — wrangler dev (:8788) + vite (:5174, proxy /api). Poprvé `npm run db:migrate:local`.
-- `npm run check`, `npm test`, `npm run build`.
+- `npm run check`, `npm test`, `npm run build`, `npm run deploy`, `npm run backup`.
+- Prohlížecí režim má být rychlý: v hlavním balíku je jen Pořadí, ostatní záložky, karta hráče a dialog exportu se načítají
+  až při otevření (`lazy` v `App.tsx`, `SeasonLayout.tsx`, `ExportButton.tsx`); React je v samostatném souboru (`vite.config.ts`).
 - wrangler spouštěj bez proxy proměnných (`env -u https_proxy -u HTTPS_PROXY -u http_proxy -u HTTP_PROXY`).
 - **Osobní data hráčů (žáci) nejsou v gitu** (repo je veřejné): `data/seed-*.sql`, `doc/source/` (oficiální PDF),
   `doc/private/` (zjištění se jmény), `shared/__tests__/fixtures/` (stažené stránky chess-results) jsou jen lokálně;
@@ -31,9 +33,12 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   nikdy v repu). Přihlášení nastaví podepsanou cookie (HMAC klíčem z hesla, 30 dní, HttpOnly/Secure/SameSite=Strict);
   pokusy omezuje Cloudflare rate limiting (`LOGIN_LIMIT` ve `wrangler.jsonc`). Frontend: `useIsAdmin()`, zámek v hlavičce
   (`AuthButton`); každý nový editační prvek skrýt pro režim prohlížení.
-- **Produkce: https://rzl.sachytynec.cz** (Worker `rzl`, D1 `rzl-db`, secret `ADMIN_PASSWORD`). Token Cloudflare je v
-  `~/.cloudflare/credentials` (`source` a `export CLOUDFLARE_API_TOKEN`). Nová verze: nejdřív migrace
-  `wrangler d1 migrations apply rzl-db --remote`, pak `npm run build` a `wrangler deploy`. Lokál má vlastní DB
+- **Produkce: https://rzl.sachytynec.cz** (Worker `rzl`, D1 `rzl-db`, secret `ADMIN_PASSWORD`; ostrá data jsou jen tam).
+  Token Cloudflare je v `~/.cloudflare/credentials` (skripty si ho načtou samy). **Nová verze: `npm run deploy`**
+  (`scripts/deploy.sh`: typy + testy → záloha produkční DB → migrace → build → deploy; migrace vždy před kódem).
+  `npm run backup` = produkční DB do `~/rzl-backups/` (mimo repo). Zálohy do R2 tlačítkem v Nastavení (`worker/lib/backup.ts`,
+  bucket `rzl-backups`, REST export API D1, secret `BACKUP_API_TOKEN` = token jen s Account → D1 → Edit). Web se neindexuje
+  (`web/public/_headers` X-Robots-Tag + meta robots), soubory `/assets/*` mají trvalou cache. Lokál má vlastní DB
   (`preview_database_id` ve `wrangler.jsonc`) – `--local` nikdy nesahá na produkci. Import dat do D1: tabulky v pořadí podle
   cizích klíčů (entries až po player_instances), bez `d1_migrations`, `rate_gate` a `sqlite_sequence`.
 

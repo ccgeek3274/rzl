@@ -297,6 +297,7 @@ const KIND_LABEL: Record<string, string> = {
   club: 'Oddíl',
   player: 'Hráč',
   merge: 'Sloučení',
+  backup: 'Záloha',
 };
 
 const fmtAt = (ms: number) =>

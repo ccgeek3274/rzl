@@ -6,6 +6,7 @@ import { tournaments } from './routes/tournaments';
 import { clubs } from './routes/clubs';
 import { instances } from './routes/instances';
 import { postup } from './routes/postup';
+import { backups } from './routes/backups';
 import type { AppEnv } from './types';
 import { authMiddleware, login, logout } from './lib/auth';
 
@@ -22,6 +23,7 @@ app.route('/seasons', seasons);
 app.route('/seasons', postup);
 app.route('/players', players);
 app.route('/clubs', clubs);
+app.route('/backups', backups);
 app.route('/', tournaments);
 app.route('/', instances);
 

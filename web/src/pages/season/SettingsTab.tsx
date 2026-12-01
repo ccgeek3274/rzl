@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { useAction, useSeason } from '../../lib/hooks';
 import { useSeasonId } from './SeasonLayout';
 import { PostupCard } from './PostupCard';
+import { BackupCard } from './BackupCard';
 
 export function SettingsTab() {
   const id = useSeasonId();
@@ -139,6 +140,7 @@ export function SettingsTab() {
             RZL_2025_kategorie.pdf: vyznačená místa HD16, HD14 a HD12 sedí.
           </Typography.Paragraph>
         </Card>
+        <BackupCard />
         <Card title="Nebezpečná zóna" style={{ marginTop: 16 }}>
           <Button
             danger

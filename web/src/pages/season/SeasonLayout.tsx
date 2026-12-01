@@ -1,8 +1,28 @@
+import { lazy, Suspense, useState } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Breadcrumb, Space, Tabs, Typography } from 'antd';
 import { Link } from 'react-router-dom';
-import { useAuth, useSeason } from '../../lib/hooks';
-import { PlayerDrawer } from '../../components/PlayerDrawer';
+import { useAuth, usePlayerDrawer, useSeason } from '../../lib/hooks';
+
+// The player card (with the operator's form) loads on the first open and then stays mounted (close animation).
+const PlayerDrawer = lazy(() => import('../../components/PlayerDrawer').then((m) => ({ default: m.PlayerDrawer })));
+function LazyPlayerDrawer({ seasonId }: { seasonId: number }) {
+  const { id } = usePlayerDrawer();
+  const [used, setUsed] = useState(false);
+  if (id != null && !used) setUsed(true);
+  return used || id != null ? (
+    <Suspense fallback={null}>
+      <PlayerDrawer seasonId={seasonId} />
+    </Suspense>
+  ) : null;
+}
+
+/** Opening a season: browsing goes to Pořadí, the operator to Turnaje. */
+export function SeasonIndex() {
+  const auth = useAuth();
+  if (!auth.data) return null;
+  return <Navigate to={auth.data.admin ? 'turnaje' : 'poradi'} replace />;
+}
 
 export function useSeasonId(): number {
   return Number(useParams().seasonId);
@@ -15,7 +35,7 @@ export function SeasonLayout() {
   const { data } = useSeason(id);
   const nav = useNavigate();
   const loc = useLocation();
-  const tab = loc.pathname.split('/')[3] ?? 'turnaje';
+  const tab = loc.pathname.split('/')[3] ?? '';
   const ic = data?.issueCounts;
   const inc = data?.instanceCounts;
 
@@ -61,7 +81,7 @@ export function SeasonLayout() {
       <Tabs key={admin ? 'full' : 'view'} activeKey={tab} items={items} onChange={(k) => nav(`/s/${id}/${k}${loc.search}`)} />
       {/* Wait for the mode, so an operator-only tab does not load (and fail) before the redirect. */}
       {auth.data && <Outlet />}
-      <PlayerDrawer seasonId={id} />
+      <LazyPlayerDrawer seasonId={id} />
     </>
   );
 }
