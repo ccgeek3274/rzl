@@ -68,20 +68,29 @@ export function PlayersTab() {
   const columns: ColumnType<SeasonPlayerDto>[] = [
     {
       title: 'Jméno',
-    key: 'name',
+      key: 'name',
+      // The most important column: fixed width, stays on screen when the table scrolls, never wraps.
+      width: 250,
+      fixed: 'left',
       sorter: (a, b) => a.name.localeCompare(b.name, 'cs'),
       render: (_, p) => (
-        <>
-          <PlayerName name={p.name} gender={p.gender} genderSource={p.genderSource} extra={p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />} />
+        <div className="name-cell">
+          <PlayerName
+            strong
+            name={p.name}
+            gender={p.gender}
+            genderSource={p.genderSource}
+            extra={p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />}
+          />
           <OtherNames names={p.otherNames} />
-        </>
+        </div>
       ),
     },
     { title: 'RŽL ID', key: 'rid', width: 76, className: 'muted num', sorter: (a, b) => a.id - b.id, render: (_, p) => rzlId(p.id) },
     { title: 'LOK', key: 'lok', dataIndex: 'lokId', width: 80, render: (v) => v ?? <Tag color="orange">bez reg.</Tag> },
     {
       title: 'Nar.',
-    key: 'year',
+      key: 'year',
       width: 80,
       sorter: (a, b) => (a.birthYear ?? 0) - (b.birthYear ?? 0),
       render: (_, p) =>
@@ -120,6 +129,7 @@ export function PlayersTab() {
       dataIndex: 'club',
       key: 'club',
       width: 170,
+      ellipsis: true,
       sorter: (a, b) => (a.club ?? '').localeCompare(b.club ?? '', 'cs'),
       filters: clubOptions.map((c) => ({ text: c || '(bez oddílu)', value: c })),
       filterSearch: true,
@@ -144,17 +154,19 @@ export function PlayersTab() {
     { title: <Tooltip title="Elo ČR rapid (chess.cz)">LOK rapid</Tooltip>, key: 'czeRapid', width: 80, align: 'right', sorter: (a, b) => (a.chesscz?.czeRapidElo ?? 0) - (b.chesscz?.czeRapidElo ?? 0), render: (_, p) => p.chesscz?.czeRapidElo || '' },
     {
       title: <Tooltip title="FIDE standard / rapid / blesk (z chess.cz)">FIDE</Tooltip>,
-    key: 'fide',
-      width: 120,
+      key: 'fide',
+      width: 140,
       align: 'right',
       render: (_, p) => {
         const c = p.chesscz;
         const v = [c?.fideStdElo, c?.fideRapidElo, c?.fideBlitzElo];
-        return v.some(Boolean) ? <span className="num">{v.map((x) => x || '–').join(' / ')}</span> : '';
+        return v.some(Boolean) ? <span className="num" style={{ whiteSpace: 'nowrap' }}>{v.map((x) => x || '–').join(' / ')}</span> : '';
       },
     },
-    ...(admin ? [{ title: 'Pozn.', key: 'note', dataIndex: 'note', ellipsis: true }] : []),
+    ...(admin ? [{ title: 'Pozn.', key: 'note', dataIndex: 'note', width: 180, ellipsis: true }] : []),
   ];
+  // Every column has a fixed width: the table never stretches past their sum and scrolls as soon as it does not fit.
+  const tableWidth = columns.reduce((a, c) => a + Number(c.width ?? 0), 0);
   // Export "as shown": the segment, search and the table's own column filters and sort.
   const view = tableView(rows, columns, tableState, { rzlElo: 'RŽL Elo', czeStd: 'LOK Elo', czeRapid: 'LOK rapid' });
   const viewDesc = [...(q.trim() ? [`hledání „${q.trim()}“`] : []), ...view.filter];
@@ -203,6 +215,11 @@ export function PlayersTab() {
         rowClassName={(p) => (p.eligibility === 'out' ? 'row-out' : '')}
         columns={columns}
         onChange={trackTable(setTableState)}
+        tableLayout="fixed"
+        scroll={{ x: tableWidth }}
+        style={{ maxWidth: tableWidth }}
+        // Header and horizontal scrollbar stick to the window (as in Pořadí), the scrollbar is always at hand.
+        sticky
       />
     </>
   );

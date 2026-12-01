@@ -12,7 +12,8 @@ type SeasonInfo = Pick<SeasonDto, 'name' | 'startYear' | 'settings'>;
 export const FILL = { M: '99CCFF', F: 'FFFF00', H8: '66FF66', D8: 'FF99CC' } as const;
 const RED = 'FF0000';
 /** The same in the web table (softer). */
-export const FILL_WEB: Record<string, string> = { M: '#bae0ff', F: '#fffb8f' };
+/** Softer than the print colors: the name (dark, bold) stays readable on screen. */
+export const FILL_WEB: Record<string, string> = { M: '#dcecff', F: '#fff5b1' };
 
 /** "HD 14" → "HD14" (sheet / file names, the official sheet). */
 const compact = (label: string) => label.replace(/^HD /, 'HD');

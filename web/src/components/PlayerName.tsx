@@ -29,6 +29,7 @@ export function PlayerName({
   onClick,
   style,
   extra,
+  strong,
 }: {
   name: string;
   gender: string | null | undefined;
@@ -36,15 +37,21 @@ export function PlayerName({
   onClick?: () => void;
   style?: React.CSSProperties;
   extra?: ReactNode;
+  /** Bold name (main tables: Hráči, Pořadí). */
+  strong?: boolean;
 }) {
+  // A clickable name is dark text (readable on the H/D fill), the link shows on hover only.
+  const cls = `player-name${onClick ? ' player-link' : ''}${strong ? ' player-strong' : ''}`;
   return (
     <Space size={4} style={{ maxWidth: '100%' }}>
       {onClick ? (
-        <a onClick={onClick} style={style}>
+        <a onClick={onClick} style={style} className={cls}>
           {name}
         </a>
       ) : (
-        <span style={style}>{name}</span>
+        <span style={style} className={cls}>
+          {name}
+        </span>
       )}
       <GenderBadge gender={gender} source={genderSource} />
       {extra}

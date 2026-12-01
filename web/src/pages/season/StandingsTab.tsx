@@ -56,6 +56,7 @@ function RoundHeader({ seasonId, round, editable }: { seasonId: number; round: R
 const sub = (title: string) => ({ title, className: 'sub-th' as const });
 
 const FILL_KEY = 'rzl.standings.fill';
+const COUNTED_KEY = 'rzl.standings.counted';
 function useStoredFlag(key: string): [boolean, (v: boolean) => void] {
   const [v, setV] = useState(() => {
     try {
@@ -88,6 +89,7 @@ export function StandingsTab() {
   const [clubs, setClubs] = useState<string[]>([]);
   const [years, setYears] = useState<number[]>([]);
   const [fill, setFill] = useStoredFlag(FILL_KEY);
+  const [shadeCounted, setShadeCounted] = useStoredFlag(COUNTED_KEY);
 
   const cats = seasonCategories(!!season?.settings.hd8);
   const rounds = data?.rounds ?? [];
@@ -109,6 +111,8 @@ export function StandingsTab() {
   const clubOptions = uniq(all.map((x) => x.club ?? '')).sort((a, b) => a.localeCompare(b, 'cs'));
   const yearOptions = uniq(all.map((x) => x.birthYear ?? 0)).sort((a, b) => b - a);
 
+  const countedCell = (roundId: number) => (r: StandingDto) => ({ className: shadeCounted && r.results[roundId]?.counted ? 'cell-counted' : undefined });
+
   const columns: ColumnsType<StandingDto> = [
     { title: 'Poř.', key: 'rank', width: 48, fixed: 'left', align: 'right', render: (_, r) => `${r.rank}.` },
     {
@@ -121,11 +125,12 @@ export function StandingsTab() {
       render: (_, r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <PlayerName
+            strong
             name={r.name}
             gender={r.gender}
             genderSource={r.genderSource}
             onClick={() => drawer.open(r.playerId)}
-            style={{ color: r.postup ? POSTUP_COLOR[r.postup] : undefined, fontWeight: r.postup ? 600 : undefined }}
+            style={{ color: r.postup ? POSTUP_COLOR[r.postup] : undefined }}
           />
           {r.marker && <Tag style={{ fontSize: 10, lineHeight: '16px', padding: '0 3px', marginInlineEnd: 0, marginLeft: 'auto' }}>{r.marker}</Tag>}
         </div>
@@ -192,6 +197,7 @@ export function StandingsTab() {
           key: `r${rd.id}b`,
           width: 46,
           align: 'right' as const,
+          onCell: countedCell(rd.id),
           render: (_: unknown, r: StandingDto) => {
             const x = r.results[rd.id];
             if (!x) return null;
@@ -207,6 +213,7 @@ export function StandingsTab() {
           key: `r${rd.id}p`,
           width: 46,
           align: 'right' as const,
+          onCell: countedCell(rd.id),
           render: (_: unknown, r: StandingDto) => {
             const x = r.results[rd.id];
             return x ? <span className={x.counted ? 'res-counted' : 'res-dropped'}>{x.placement}</span> : null;
@@ -256,6 +263,9 @@ export function StandingsTab() {
         <Space size={6}>
           <Switch size="small" checked={fill} onChange={setFill} /> podbarvit H/D
         </Space>
+        <Space size={6}>
+          <Switch size="small" checked={shadeCounted} onChange={setShadeCounted} /> započtené
+        </Space>
         <ExportButton title="Export pořadí" tab={exportTab} defaultKeys={[girls && cat === 'all' ? 'girls' : cat]} official={official} fill={fill} />
       </Space>
       <Typography.Title level={5} style={{ margin: '0 0 4px' }}>
@@ -264,7 +274,7 @@ export function StandingsTab() {
         {rounds.length} turnajů
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-        Tučně započítané výsledky, šedě nezapočítané. <span className="badge badge-girl">D</span> dívka, <span className="badge badge-unknown">?</span> pohlaví
+        Tučně započítané výsledky, šedě nezapočítané{shadeCounted ? ' (započítané navíc v šedém poli)' : ''}. <span className="badge badge-girl">D</span> dívka, <span className="badge badge-unknown">?</span> pohlaví
         neověřeno. Barva bodů = turnaj <span className="grp-A">A</span> / <span className="grp-B">B</span> /{' '}
         <span className="grp-C">C</span>. Jméno <span style={{ color: POSTUP_COLOR['1.10'] }}>červeně</span> = přímý postup ELO k 1.10.,{' '}
         <span style={{ color: POSTUP_COLOR['1.2'] }}>zeleně</span> = k 1.2. {season && season.issueCounts.error > 0 && <Tag color="red">Kontrola hlásí {season.issueCounts.error} chyb</Tag>}

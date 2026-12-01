@@ -7,6 +7,18 @@ body { margin: 0; background: #f4f6f8; }
 .muted { color: #8a94a0; }
 .num { font-variant-numeric: tabular-nums; }
 .res-counted { font-weight: 600; }
+/* "započtené": cells of counted round results shaded */
+.standings-table td.cell-counted { background: #e4e7eb; }
+.standings-table .ant-table-tbody > tr.ant-table-row:hover > td.cell-counted { background: #d9dde2; }
+/* Player names: normal (black) text, link only on hover (readable on the H/D fill too) */
+a.player-link { color: inherit; }
+a.player-link:hover { color: #1677ff; text-decoration: underline; }
+.player-strong { font-weight: 600; }
+.name-cell { min-width: 0; }
+.name-cell > .ant-space { display: flex; min-width: 0; }
+.name-cell .player-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-cell .ant-space-item:first-child { min-width: 0; overflow: hidden; }
+.other-names { font-size: 11px; line-height: 14px; color: #8a94a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .res-dropped { color: #a3abb5; font-size: 12px; }
 .grp-A { color: #b0262c; }
 .grp-B { color: #1f5f8b; }

@@ -379,10 +379,12 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
               rowExpandable: (r) => r.games.length > 0,
             }}
             columns={[
-              { title: 'Datum', render: (_, r) => <span className="num">{fmtDate(r.date)}</span>, width: 84 },
+              { title: 'Datum', render: (_, r) => <span className="num">{fmtDate(r.date)}</span>, width: 96, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
               ...(allSeasons && seasonCount > 1 ? [{ title: 'Sezóna', width: 70, render: (_: unknown, r: Result) => <span className="muted">{r.seasonName}</span> }] : []),
               {
                 title: 'Turnaj',
+                // "Chocerady A": the group letter must not wrap to its own line.
+                onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                 render: (_, r) => (
                   <Link to={`/s/${r.seasonId}/turnaje/${r.tournamentId}`} onClick={close}>
                     <span className={`grp-${r.group}`}>{r.linkName}</span>
@@ -391,6 +393,7 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
               },
               {
                 title: 'Jako',
+                ellipsis: true,
                 render: (_, r) => (
                   <Tooltip title={`${r.clubRaw}${r.instanceId ? ` · instance ${instId(r.instanceId)}` : ''}${r.match === 'manual' ? ' · řádek přiřazen ručně' : ''}`}>
                     <span className="muted" style={{ fontSize: 12 }}>
@@ -413,7 +416,7 @@ export function PlayerDrawer({ seasonId }: { seasonId: number }) {
                 width: 56,
                 render: (_, r) =>
                   r.rzl ? (
-                    <span className={r.rzl.counted ? 'res-counted' : 'res-dropped'} style={r.rzl.counted ? { background: '#e6f4ff', padding: '1px 6px', borderRadius: 3 } : undefined}>
+                    <span className={r.rzl.counted ? 'res-counted' : 'res-dropped'} style={r.rzl.counted ? { background: '#e4e7eb', padding: '1px 6px', borderRadius: 3 } : undefined}>
                       {fmtNum(r.rzl.points)}
                     </span>
                   ) : (
