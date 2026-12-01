@@ -5,6 +5,7 @@ import type { RoundDto, SeasonPlayerDto, StandingDto } from '../../../shared/typ
 import { cell, headerGrid, pdfSection, sheetName } from './model';
 import { countedText, FILL, officialReport, playersExport, standingsExport } from './reports';
 import { csvText, pdfDefinition, xlsxWorkbook } from './render';
+import { emptyTableState, tableView } from '../lib/tableView';
 
 const season = { name: '2030/31', startYear: 2030, settings: { hd8: true } as never };
 const rounds: RoundDto[] = [
@@ -123,6 +124,16 @@ describe('tab exports', () => {
     expect(cell(many.sections[0].rows[1][1]).fill).toBe(FILL.F);
   });
 
+  it('current view: rows as shown, one section, filter in the subtitle', () => {
+    expect(standingsExport(season, data).current).toBeUndefined();
+    const shown = [data.rows[2], data.rows[0]];
+    const r = standingsExport(season, data, { rows: shown, label: 'Celkové pořadí', filter: 'filtr: oddíl: Klub' }).current!({ fill: false });
+    expect(r.file).toBe('RZL_2030-31_poradi_vyber');
+    expect(r.sections).toHaveLength(1);
+    expect(r.sections[0].rows.map((x) => x[0])).toEqual([3, 1]);
+    expect(r.head[1][0].text).toContain('filtr: oddíl: Klub');
+  });
+
   it('players: note only for the operator', () => {
     const p = { id: 7, name: 'Hráč Prvý', gender: 'M', birthYear: 2018, category: '12', club: 'Klub', eligibility: 'in', tournaments: 2, rzlElo: 1000, chesscz: null, note: 'interní', lokId: null } as unknown as SeasonPlayerDto;
     const q = { ...p, id: 8, name: 'Hráč Cizí', eligibility: 'out', note: null } as SeasonPlayerDto;
@@ -178,5 +189,20 @@ describe('renderers', () => {
     expect(sheetName('a/b', used)).toBe('a-b');
     expect(sheetName('A/B', used)).toBe('A-B (2)');
     expect(sheetName('x'.repeat(40), used)).toHaveLength(31);
+  });
+});
+
+describe('tableView', () => {
+  it('applies column filters and the sort order like the table', () => {
+    type R = { n: string; y: number };
+    const rows: R[] = [{ n: 'b', y: 2015 }, { n: 'a', y: 2016 }, { n: 'c', y: 2015 }];
+    const columns = [
+      { key: 'n', title: 'Jméno', sorter: (a: R, b: R) => a.n.localeCompare(b.n) },
+      { key: 'y', title: 'Nar.', filters: [{ text: '2015', value: 2015 }], onFilter: (v: unknown, r: R) => r.y === v },
+    ];
+    const v = tableView(rows, columns, { filters: { y: [2015] }, sorter: { columnKey: 'n', order: 'descend' } });
+    expect(v.rows.map((r) => r.n)).toEqual(['c', 'b']);
+    expect(v.filter).toEqual(['Nar.: 2015', 'řazeno: Jméno sestupně']);
+    expect(tableView(rows, columns, emptyTableState<R>()).rows).toBe(rows);
   });
 });

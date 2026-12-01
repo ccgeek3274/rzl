@@ -86,5 +86,7 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
 - Exporty (`web/src/export/`): sestava = formátově neutrální `Report` (`model.ts`) → PDF (pdfmake, písmo Roboto) / XLSX
   (ExcelJS) / CSV (`render.ts`); knihovny se načítají až při exportu (dynamický import), víc souborů = ZIP (fflate).
   `officialReport` = rozložení oficiálních PDF ligy (RZL_YYYY.pdf, RZL_YYYY_kategorie.pdf; „Rapid ELO“ = RŽL Elo),
-  `standingsExport` / `playersExport` / `tournamentsExport` = záložky bez výsledků kol. Dialog `ExportButton`. Test `reports.test.ts`.
+  `standingsExport` / `playersExport` / `tournamentsExport` = záložky bez výsledků kol (sloupec VT nikde, „D“ vždy před „Nar.“);
+  „Podle aktuálních filtrů a řazení“ = `TabView` z karty (u Hráčů nekontrolované filtry/řazení AntD tabulky přes `tableView`
+  v `web/src/lib/tableView.ts` – sloupce s filtrem/řazením potřebují `key`). Dialog `ExportButton`. Test `reports.test.ts`.
 - Příslušnost k regionu: hráč (override) → oddíl/místo → nerozhodnuto (= nepočítá se + chyba v Kontrole).

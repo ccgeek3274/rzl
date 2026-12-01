@@ -10,12 +10,23 @@ import { api } from '../../lib/api';
 import { useIsAdmin, usePlayerDrawer, useSeason, useSeasonPlayers } from '../../lib/hooks';
 import { ExportButton } from '../../export/ExportButton';
 import { playersExport } from '../../export/reports';
+import { emptyTableState, tableView, trackTable } from '../../lib/tableView';
+import type { ColumnType } from 'antd/es/table';
 import { useBatch } from '../../components/BatchRunner';
 import { eloRefreshStep } from '../../lib/eloRefresh';
 import { RegionTag } from '../../components/RegionTag';
 import { useSeasonId } from './SeasonLayout';
 
 type Filter = 'all' | 'issues' | 'in' | 'undecided' | 'out' | 'nobirth' | 'unreg';
+const FILTER_LABEL: Record<Filter, string> = {
+  all: 'Všichni hráči',
+  issues: 'Hráči s problémem',
+  in: 'Hráči v regionu',
+  undecided: 'Region nerozhodnut',
+  out: 'Hráči mimo region',
+  nobirth: 'Bez roku narození',
+  unreg: 'Bez registrace',
+};
 
 export function PlayersTab() {
   const id = useSeasonId();
@@ -26,6 +37,7 @@ export function PlayersTab() {
   const admin = useIsAdmin();
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
+  const [tableState, setTableState] = useState(emptyTableState<SeasonPlayerDto>);
 
   const rows = useMemo(
     () =>
@@ -51,8 +63,103 @@ export function PlayersTab() {
     [data, filter, q]
   );
   const clubOptions = useMemo(() => [...new Set(data.map((p) => p.club ?? ''))].sort((a, b) => a.localeCompare(b, 'cs')), [data]);
-  const exportTab = useMemo(() => (season && data.length ? playersExport(season, data, admin) : null), [season, data, admin]);
   const n = (f: Filter) => data.filter((p) => (f === 'issues' ? p.issues > 0 : f === 'in' ? p.eligibility === 'in' : f === 'out' ? p.eligibility === 'out' : f === 'undecided' ? p.eligibility === null : f === 'nobirth' ? !p.birthYear : f === 'unreg' ? !p.lokId : true)).length;
+
+  const columns: ColumnType<SeasonPlayerDto>[] = [
+    {
+      title: 'Jméno',
+    key: 'name',
+      sorter: (a, b) => a.name.localeCompare(b.name, 'cs'),
+      render: (_, p) => (
+        <>
+          <PlayerName name={p.name} gender={p.gender} genderSource={p.genderSource} extra={p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />} />
+          <OtherNames names={p.otherNames} />
+        </>
+      ),
+    },
+    { title: 'RŽL ID', key: 'rid', width: 76, className: 'muted num', sorter: (a, b) => a.id - b.id, render: (_, p) => rzlId(p.id) },
+    { title: 'LOK', key: 'lok', dataIndex: 'lokId', width: 80, render: (v) => v ?? <Tag color="orange">bez reg.</Tag> },
+    {
+      title: 'Nar.',
+    key: 'year',
+      width: 80,
+      sorter: (a, b) => (a.birthYear ?? 0) - (b.birthYear ?? 0),
+      render: (_, p) =>
+        p.birthYear ? (
+          <Tooltip title={`zdroj: ${p.birthSource}`}>{p.birthYear}</Tooltip>
+        ) : (
+          <span style={{ color: '#cf1322' }}>?</span>
+        ),
+    },
+    {
+      title: 'Kat.',
+      key: 'cat',
+      width: 90,
+      filters: [...CATEGORIES.filter((c) => data.some((p) => p.category === c.id)).map((c) => ({ text: c.label, value: c.id })), { text: '?', value: '' }],
+      onFilter: (v, p) => (p.category ?? '') === v,
+      render: (_, p) => CATEGORIES.find((c) => c.id === p.category)?.label ?? '?',
+    },
+    {
+      title: 'H/D',
+      key: 'gender',
+      width: 70,
+      filters: [
+        { text: 'H', value: 'M' },
+        { text: 'D', value: 'F' },
+        { text: '? (neurčeno / odhad)', value: '?' },
+      ],
+      onFilter: (v, p) => (v === '?' ? p.gender !== 'M' && p.gender !== 'F' || p.genderSource === 'guess' : p.gender === v),
+      render: (_, p) => (
+        <Tooltip title={p.genderSource === 'guess' ? 'odhad z příjmení' : p.genderSource}>
+          <span style={{ fontStyle: p.genderSource === 'guess' ? 'italic' : undefined }}>{p.gender === 'F' ? 'D' : p.gender === 'M' ? 'H' : '?'}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: 'Oddíl',
+      dataIndex: 'club',
+      key: 'club',
+      width: 170,
+      sorter: (a, b) => (a.club ?? '').localeCompare(b.club ?? '', 'cs'),
+      filters: clubOptions.map((c) => ({ text: c || '(bez oddílu)', value: c })),
+      filterSearch: true,
+      onFilter: (v, p) => (p.club ?? '') === v,
+    },
+    { title: 'Region', key: 'region', width: 110, render: (_, p) => (p.eligibility === 'in' ? <span className="muted">ano</span> : <RegionTag value={p.eligibility} />) },
+    { title: 'Turnajů', dataIndex: 'tournaments', width: 80, align: 'right', sorter: (a, b) => a.tournaments - b.tournaments },
+    {
+      title: (
+        <>
+          RŽL
+          <br />
+          Elo
+        </>
+      ),
+      dataIndex: 'rzlElo',
+      width: 64,
+      align: 'right',
+      sorter: (a, b) => (a.rzlElo ?? 0) - (b.rzlElo ?? 0),
+    },
+    { title: <Tooltip title="Elo ČR standard (chess.cz)">LOK Elo</Tooltip>, key: 'czeStd', width: 80, align: 'right', sorter: (a, b) => (a.chesscz?.czeStdElo ?? 0) - (b.chesscz?.czeStdElo ?? 0), render: (_, p) => p.chesscz?.czeStdElo || '' },
+    { title: <Tooltip title="Elo ČR rapid (chess.cz)">LOK rapid</Tooltip>, key: 'czeRapid', width: 80, align: 'right', sorter: (a, b) => (a.chesscz?.czeRapidElo ?? 0) - (b.chesscz?.czeRapidElo ?? 0), render: (_, p) => p.chesscz?.czeRapidElo || '' },
+    {
+      title: <Tooltip title="FIDE standard / rapid / blesk (z chess.cz)">FIDE</Tooltip>,
+    key: 'fide',
+      width: 120,
+      align: 'right',
+      render: (_, p) => {
+        const c = p.chesscz;
+        const v = [c?.fideStdElo, c?.fideRapidElo, c?.fideBlitzElo];
+        return v.some(Boolean) ? <span className="num">{v.map((x) => x || '–').join(' / ')}</span> : '';
+      },
+    },
+    ...(admin ? [{ title: 'Pozn.', key: 'note', dataIndex: 'note', ellipsis: true }] : []),
+  ];
+  // Export "as shown": the segment, search and the table's own column filters and sort.
+  const view = tableView(rows, columns, tableState, { rzlElo: 'RŽL Elo', czeStd: 'LOK Elo', czeRapid: 'LOK rapid' });
+  const viewDesc = [...(q.trim() ? [`hledání „${q.trim()}“`] : []), ...view.filter];
+  const exportTab =
+    season && data.length ? playersExport(season, data, admin, { rows: view.rows, label: FILTER_LABEL[filter], filter: viewDesc.length ? `filtr: ${viewDesc.join('; ')}` : '' }) : null;
 
   return (
     <>
@@ -94,93 +201,8 @@ export function PlayersTab() {
         pagination={{ pageSize: 100, hideOnSinglePage: true }}
         onRow={(p) => ({ onClick: () => drawer.open(p.id), style: { cursor: 'pointer' } })}
         rowClassName={(p) => (p.eligibility === 'out' ? 'row-out' : '')}
-        columns={[
-          {
-            title: 'Jméno',
-            sorter: (a, b) => a.name.localeCompare(b.name, 'cs'),
-            render: (_, p) => (
-              <>
-                <PlayerName name={p.name} gender={p.gender} genderSource={p.genderSource} extra={p.issues > 0 && <Badge count={p.issues} size="small" color="#d48806" />} />
-                <OtherNames names={p.otherNames} />
-              </>
-            ),
-          },
-          { title: 'RŽL ID', key: 'rid', width: 76, className: 'muted num', sorter: (a, b) => a.id - b.id, render: (_, p) => rzlId(p.id) },
-          { title: 'LOK', dataIndex: 'lokId', width: 80, render: (v) => v ?? <Tag color="orange">bez reg.</Tag> },
-          {
-            title: 'Nar.',
-            width: 80,
-            sorter: (a, b) => (a.birthYear ?? 0) - (b.birthYear ?? 0),
-            render: (_, p) =>
-              p.birthYear ? (
-                <Tooltip title={`zdroj: ${p.birthSource}`}>{p.birthYear}</Tooltip>
-              ) : (
-                <span style={{ color: '#cf1322' }}>?</span>
-              ),
-          },
-          {
-            title: 'Kat.',
-            key: 'cat',
-            width: 90,
-            filters: [...CATEGORIES.filter((c) => data.some((p) => p.category === c.id)).map((c) => ({ text: c.label, value: c.id })), { text: '?', value: '' }],
-            onFilter: (v, p) => (p.category ?? '') === v,
-            render: (_, p) => CATEGORIES.find((c) => c.id === p.category)?.label ?? '?',
-          },
-          {
-            title: 'H/D',
-            key: 'gender',
-            width: 70,
-            filters: [
-              { text: 'H', value: 'M' },
-              { text: 'D', value: 'F' },
-              { text: '? (neurčeno / odhad)', value: '?' },
-            ],
-            onFilter: (v, p) => (v === '?' ? p.gender !== 'M' && p.gender !== 'F' || p.genderSource === 'guess' : p.gender === v),
-            render: (_, p) => (
-              <Tooltip title={p.genderSource === 'guess' ? 'odhad z příjmení' : p.genderSource}>
-                <span style={{ fontStyle: p.genderSource === 'guess' ? 'italic' : undefined }}>{p.gender === 'F' ? 'D' : p.gender === 'M' ? 'H' : '?'}</span>
-              </Tooltip>
-            ),
-          },
-          {
-            title: 'Oddíl',
-            dataIndex: 'club',
-            key: 'club',
-            width: 170,
-            sorter: (a, b) => (a.club ?? '').localeCompare(b.club ?? '', 'cs'),
-            filters: clubOptions.map((c) => ({ text: c || '(bez oddílu)', value: c })),
-            filterSearch: true,
-            onFilter: (v, p) => (p.club ?? '') === v,
-          },
-          { title: 'Region', width: 110, render: (_, p) => (p.eligibility === 'in' ? <span className="muted">ano</span> : <RegionTag value={p.eligibility} />) },
-          { title: 'Turnajů', dataIndex: 'tournaments', width: 80, align: 'right', sorter: (a, b) => a.tournaments - b.tournaments },
-          {
-            title: (
-              <>
-                RŽL
-                <br />
-                Elo
-              </>
-            ),
-            dataIndex: 'rzlElo',
-            width: 64,
-            align: 'right',
-            sorter: (a, b) => (a.rzlElo ?? 0) - (b.rzlElo ?? 0),
-          },
-          { title: <Tooltip title="Elo ČR standard (chess.cz)">LOK Elo</Tooltip>, width: 80, align: 'right', sorter: (a, b) => (a.chesscz?.czeStdElo ?? 0) - (b.chesscz?.czeStdElo ?? 0), render: (_, p) => p.chesscz?.czeStdElo || '' },
-          { title: <Tooltip title="Elo ČR rapid (chess.cz)">LOK rapid</Tooltip>, width: 80, align: 'right', sorter: (a, b) => (a.chesscz?.czeRapidElo ?? 0) - (b.chesscz?.czeRapidElo ?? 0), render: (_, p) => p.chesscz?.czeRapidElo || '' },
-          {
-            title: <Tooltip title="FIDE standard / rapid / blesk (z chess.cz)">FIDE</Tooltip>,
-            width: 120,
-            align: 'right',
-            render: (_, p) => {
-              const c = p.chesscz;
-              const v = [c?.fideStdElo, c?.fideRapidElo, c?.fideBlitzElo];
-              return v.some(Boolean) ? <span className="num">{v.map((x) => x || '–').join(' / ')}</span> : '';
-            },
-          },
-          ...(admin ? [{ title: 'Pozn.', dataIndex: 'note', ellipsis: true }] : []),
-        ]}
+        columns={columns}
+        onChange={trackTable(setTableState)}
       />
     </>
   );

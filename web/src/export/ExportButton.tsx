@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App, Button, Checkbox, Divider, Modal, Radio, Space, Typography } from 'antd';
+import { App, Button, Checkbox, Divider, Modal, Radio, Space, Switch, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import type { Report } from './model';
 import type { TabExport } from './reports';
@@ -29,14 +29,17 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
   const [separate, setSeparate] = useState(false);
   const [fill, setFill] = useState(fillDefault);
   const [option, setOption] = useState(false);
+  const [current, setCurrent] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const sets = tab?.sets ?? [];
   const isOfficial = what !== 'tab';
+  const byView = !isOfficial && current && !!tab?.current;
   const show = () => {
     setKeys(defaultKeys?.filter((k) => sets.some((s) => s.key === k)) ?? sets.slice(0, 1).map((s) => s.key));
     setFill(fillDefault);
     setOption(tab?.option?.default ?? false);
+    setCurrent(false);
     setOpen(true);
   };
 
@@ -47,6 +50,10 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
       let zip = 'RZL';
       if (isOfficial) {
         const r = official.find((o) => o.key === what)!.build();
+        files = await renderReport(r, format);
+        zip = r.file;
+      } else if (byView) {
+        const r = tab!.current!({ fill });
         files = await renderReport(r, format);
         zip = r.file;
       } else if (tab) {
@@ -67,8 +74,8 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
     }
   };
 
-  const multi = !isOfficial && keys.length > 1;
-  const nFiles = isOfficial ? 1 : format === 'csv' || separate ? keys.length : 1;
+  const multi = !isOfficial && !byView && keys.length > 1;
+  const nFiles = isOfficial || byView ? 1 : format === 'csv' || separate ? keys.length : 1;
   const csvAllowed = !isOfficial;
 
   return (
@@ -82,7 +89,7 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
         onCancel={() => setOpen(false)}
         onOk={run}
         okText={nFiles > 1 ? `Stáhnout (ZIP, ${nFiles} souborů)` : 'Stáhnout'}
-        okButtonProps={{ loading: busy, disabled: !isOfficial && !keys.length }}
+        okButtonProps={{ loading: busy, disabled: !isOfficial && !byView && !keys.length }}
         cancelText="Zavřít"
         width={520}
       >
@@ -120,7 +127,12 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
               ]}
             />
           </Space>
-          {!isOfficial && sets.length > 1 && (
+          {!isOfficial && tab?.current && (
+            <Space size={8}>
+              <Switch size="small" checked={current} onChange={setCurrent} /> Podle aktuálních filtrů a řazení
+            </Space>
+          )}
+          {!isOfficial && !byView && sets.length > 1 && (
             <div>
               <div style={{ marginBottom: 4 }}>
                 Sestavy{' '}
@@ -146,7 +158,7 @@ export function ExportButton({ title, tab, defaultKeys, official = [], fill: fil
             />
           )}
           {multi && format === 'csv' && <Typography.Text type="secondary">CSV = jeden soubor na sestavu (stáhne se ZIP).</Typography.Text>}
-          {!isOfficial && tab?.option && (
+          {!isOfficial && !byView && tab?.option && (
             <Checkbox checked={option} onChange={(e) => setOption(e.target.checked)}>
               {tab.option.label}
             </Checkbox>

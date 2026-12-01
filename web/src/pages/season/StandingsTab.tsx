@@ -217,15 +217,22 @@ export function StandingsTab() {
   ];
   const tableWidth = 48 + 210 + 62 + 56 + 56 + 120 + 64 + 62 + 62 + 44 + 104 + playedRounds.length * 92;
 
-  const exportTab = useMemo(() => (season && data ? standingsExport(season, data) : null), [season, data]);
+  const catTitle = cat === 'all' ? 'Celkové pořadí' : `Kategorie ${CATEGORIES.find((c) => c.id === cat)?.label}`;
+  const exportTab = useMemo(() => {
+    if (!season || !data) return null;
+    const filter = [
+      clubs.length ? `oddíl: ${clubs.map((c) => c || '(bez oddílu)').join(', ')}` : '',
+      years.length ? `nar.: ${years.map((y) => y || '?').join(', ')}` : '',
+      q.trim() ? `hledání „${q.trim()}“` : '',
+    ].filter(Boolean);
+    return standingsExport(season, data, { rows, label: `${catTitle}${girls ? ' – dívky' : ''}`, filter: filter.length ? `filtr: ${filter.join('; ')}` : '' });
+  }, [season, data, rows, catTitle, girls, clubs, years, q]);
   const official = season && data
     ? [
         { key: 'official-all', label: 'Oficiální celkové pořadí', hint: 'jako RZL_' + season.startYear + '.pdf', build: () => officialReport(season, data, false) },
         { key: 'official-cat', label: 'Oficiální pořadí podle kategorií', hint: 'jako RZL_' + season.startYear + '_kategorie.pdf', build: () => officialReport(season, data, true) },
       ]
     : [];
-
-  const catTitle = cat === 'all' ? 'Celkové pořadí' : `Kategorie ${CATEGORIES.find((c) => c.id === cat)?.label}`;
 
   return (
     <>

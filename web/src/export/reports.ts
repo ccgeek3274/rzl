@@ -145,7 +145,13 @@ export type TabExport = {
   option?: { label: string; default: boolean };
   /** Report of the chosen sets (one section each); file name and heading for one file or one set. */
   build: (keys: string[], opts: { fill: boolean; option?: boolean }) => Report;
+  /** The tab as currently shown (its filters and sort order), one section; offered only when the tab passes a view. */
+  current?: (opts: { fill: boolean }) => Report;
 };
+
+/** What a tab shows right now: its rows in display order, a name for it and a readable description of the filters. */
+export type TabView<T> = { rows: T[]; label: string; filter: string };
+const viewSub = (v: TabView<unknown>) => (v.filter ? ` · ${v.filter}` : '');
 
 const docHead = (title: string, sub: string): Run[][] => [[{ text: title, size: 14, bold: true }], [{ text: sub, size: 9, color: '595959' }]];
 const tabReport = (file: string, head: Run[][], sections: Section[], landscape = true): Report => ({
@@ -160,7 +166,7 @@ const tabReport = (file: string, head: Run[][], sections: Section[], landscape =
 });
 
 /** Pořadí tab without the rounds: overall, categories, girls. */
-export function standingsExport(season: SeasonInfo, d: StandingsData): TabExport {
+export function standingsExport(season: SeasonInfo, d: StandingsData, view?: TabView<StandingDto>): TabExport {
   const sets: ExportSet[] = [
     { key: 'all', label: 'Celkové pořadí' },
     ...seasonCategories(season.settings.hd8).map((c) => ({ key: c.id, label: c.label })),
@@ -183,33 +189,32 @@ export function standingsExport(season: SeasonInfo, d: StandingsData): TabExport
     { head: ['Umíst.'], width: 36, align: 'right' },
   ];
   const sub = `${stateLabel(d)}, ${countedText(d.bestN, d.rounds.length)} · stav k ${today()}`;
+  const section = (label: string, rows: StandingDto[], fill: boolean): Section => ({
+    name: compact(label),
+    title: [{ text: label, size: 11, bold: true }],
+    columns,
+    freezeCols: 2,
+    rows: rows.map((r) => [
+      r.rank,
+      { v: r.name, fill: fill ? nameFill(r.gender) : undefined },
+      rzlId(r.playerId),
+      r.rzlElo,
+      r.lokRapidElo || null,
+      r.lokElo || null,
+      r.club,
+      r.lokId,
+      genderMark(r, fill),
+      r.birthYear,
+      r.category ? catLabel(r.category) : '?',
+      r.nTournaments,
+      { v: r.total, bold: true },
+      r.placementSum,
+    ]),
+  });
   return {
     sets,
     build: (keys, { fill }) => {
-      const sections: Section[] = sets
-        .filter((s) => keys.includes(s.key))
-        .map((s) => ({
-          name: compact(s.label),
-          title: [{ text: s.label, size: 11, bold: true }],
-          columns,
-          freezeCols: 2,
-          rows: rankedRows(d.rows, s.key).map((r) => [
-            r.rank,
-            { v: r.name, fill: fill ? nameFill(r.gender) : undefined },
-            rzlId(r.playerId),
-            r.rzlElo,
-            r.lokRapidElo || null,
-            r.lokElo || null,
-            r.club,
-            r.lokId,
-            genderMark(r, fill),
-            r.birthYear,
-            r.category ? catLabel(r.category) : '?',
-            r.nTournaments,
-            { v: r.total, bold: true },
-            r.placementSum,
-          ]),
-        }));
+      const sections = sets.filter((s) => keys.includes(s.key)).map((s) => section(s.label, rankedRows(d.rows, s.key), fill));
       const one = sections.length === 1 ? sets.find((s) => s.key === keys[0]) : undefined;
       return tabReport(
         `RZL_${slug(season.name)}_poradi${one ? `_${slug(one.key === 'all' ? 'celkove' : one.key === 'girls' ? 'divky' : compact(one.label))}` : ''}`,
@@ -218,11 +223,20 @@ export function standingsExport(season: SeasonInfo, d: StandingsData): TabExport
         false
       );
     },
+    current:
+      view &&
+      (({ fill }) =>
+        tabReport(
+          `RZL_${slug(season.name)}_poradi_vyber`,
+          docHead(`Regionální žákovská liga ${seasonLong(season)} – ${view.label}`, sub + viewSub(view)),
+          [section(view.label, view.rows, fill)],
+          false
+        )),
   };
 }
 
 /** Hráči tab: all players of the season, or by category. */
-export function playersExport(season: SeasonInfo, all: SeasonPlayerDto[], admin: boolean): TabExport {
+export function playersExport(season: SeasonInfo, all: SeasonPlayerDto[], admin: boolean, view?: TabView<SeasonPlayerDto>): TabExport {
   const cats = CATEGORIES.filter((c) => all.some((p) => p.category === c.id));
   const sets: ExportSet[] = [
     { key: 'all', label: 'Všichni hráči' },
@@ -249,6 +263,24 @@ export function playersExport(season: SeasonInfo, all: SeasonPlayerDto[], admin:
   ];
   const region = (e: SeasonPlayerDto['eligibility']) => (e === 'in' ? 'ano' : e === 'out' ? 'ne' : '?');
   const REGION = allColumns.findIndex((c) => c.head[0] === 'Region');
+  const playerRow = (p: SeasonPlayerDto, fill: boolean): CellInput[] => [
+    { v: p.name, fill: fill ? nameFill(p.gender) : undefined },
+    rzlId(p.id),
+    p.lokId,
+    genderMark(p, fill),
+    p.birthYear,
+    p.category ? catLabel(p.category) : '?',
+    p.club,
+    region(p.eligibility),
+    p.tournaments,
+    p.rzlElo,
+    p.chesscz?.czeStdElo || null,
+    p.chesscz?.czeRapidElo || null,
+    p.chesscz?.fideStdElo || null,
+    p.chesscz?.fideRapidElo || null,
+    p.chesscz?.fideBlitzElo || null,
+    ...(admin ? [p.note] : []),
+  ];
   return {
     sets,
     option: { label: 'Jen hráči z regionu (bez hráčů mimo region a nerozhodnutých)', default: true },
@@ -266,24 +298,7 @@ export function playersExport(season: SeasonInfo, all: SeasonPlayerDto[], admin:
           freezeCols: 1,
           rows: players
             .filter((p) => s.key === 'all' || (s.key === '?' ? !p.category : p.category === s.key))
-            .map((p) => [
-              { v: p.name, fill: fill ? nameFill(p.gender) : undefined },
-              rzlId(p.id),
-              p.lokId,
-              genderMark(p, fill),
-              p.birthYear,
-              p.category ? catLabel(p.category) : '?',
-              p.club,
-              region(p.eligibility),
-              p.tournaments,
-              p.rzlElo,
-              p.chesscz?.czeStdElo || null,
-              p.chesscz?.czeRapidElo || null,
-              p.chesscz?.fideStdElo || null,
-              p.chesscz?.fideRapidElo || null,
-              p.chesscz?.fideBlitzElo || null,
-              ...(admin ? [p.note] : []),
-            ].filter(keep)),
+            .map((p) => playerRow(p, fill).filter(keep)),
         }));
       const one = sections.length === 1 ? sets.find((s) => s.key === keys[0]) : undefined;
       return tabReport(
@@ -292,6 +307,14 @@ export function playersExport(season: SeasonInfo, all: SeasonPlayerDto[], admin:
         sections
       );
     },
+    current:
+      view &&
+      (({ fill }) =>
+        tabReport(
+          `RZL_${slug(season.name)}_hraci_vyber`,
+          docHead(`RŽL ${season.name} – hráči – ${view.label}`, `${view.rows.length} hráčů${viewSub(view)} · stav k ${today()}`),
+          [{ name: compact(view.label), columns: allColumns, freezeCols: 1, rows: view.rows.map((p) => playerRow(p, fill)) }]
+        )),
   };
 }
 
