@@ -4,7 +4,7 @@ import type { ExportProps } from './ExportButton';
 import { renderReport, saveFiles, type Format, type OutFile } from './render';
 
 /** The export dialog (loaded on the first click of Export); `openSignal` increments on every click. */
-export default function ExportDialog({ title, tab, defaultKeys, official = [], fill: fillDefault = false, openSignal }: ExportProps & { openSignal: number }) {
+export default function ExportDialog({ title, tab, defaultKeys, official = [], calc, fill: fillDefault = false, openSignal }: ExportProps & { openSignal: number }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);
   const [what, setWhat] = useState<string>('tab');
@@ -17,7 +17,8 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
   const [busy, setBusy] = useState(false);
 
   const sets = tab?.sets ?? [];
-  const isOfficial = what !== 'tab';
+  const isCalc = what === 'calc';
+  const isOfficial = what !== 'tab' && !isCalc;
   const byView = !isOfficial && current && !!tab?.current;
   const show = () => {
     setKeys(defaultKeys?.filter((k) => sets.some((s) => s.key === k)) ?? sets.slice(0, 1).map((s) => s.key));
@@ -33,7 +34,9 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
     try {
       let files: OutFile[] = [];
       let zip = 'RZL';
-      if (isOfficial) {
+      if (isCalc) {
+        files = [await calc!.build()];
+      } else if (isOfficial) {
         const r = official.find((o) => o.key === what)!.build();
         files = await renderReport(r, format);
         zip = r.file;
@@ -60,7 +63,7 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
   };
 
   const multi = !isOfficial && !byView && keys.length > 1;
-  const nFiles = isOfficial || byView ? 1 : format === 'csv' || separate ? keys.length : 1;
+  const nFiles = isCalc || isOfficial || byView ? 1 : format === 'csv' || separate ? keys.length : 1;
   const csvAllowed = !isOfficial;
 
   return (
@@ -71,11 +74,11 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
         onCancel={() => setOpen(false)}
         onOk={run}
         okText={nFiles > 1 ? `Stáhnout (ZIP, ${nFiles} souborů)` : 'Stáhnout'}
-        okButtonProps={{ loading: busy, disabled: !isOfficial && !byView && !keys.length }}
+        okButtonProps={{ loading: busy, disabled: !isCalc && !isOfficial && !byView && !keys.length }}
         cancelText="Zavřít"
         width={520}
       >
-        {official.length > 0 && (
+        {(official.length > 0 || calc) && (
           <>
             <Radio.Group
               value={what}
@@ -91,10 +94,22 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
                   {o.label} <Typography.Text type="secondary" style={{ fontSize: 12 }}>– {o.hint}</Typography.Text>
                 </Radio>
               ))}
+              {calc && (
+                <Radio value="calc">
+                  {calc.label} <Typography.Text type="secondary" style={{ fontSize: 12 }}>– {calc.hint}</Typography.Text>
+                </Radio>
+              )}
             </Radio.Group>
             <Divider style={{ margin: '12px 0' }} />
           </>
         )}
+        {isCalc ? (
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 0 }}>
+            Jeden soubor XLSX pro LibreOffice Calc (funguje i Excel): všechny řádky turnajů tak, jak jsou na chess-results, rozhodnutí
+            (přiřazení hráčů, region, vyřazení, ruční opravy, přímé postupy) a nastavení sezóny. Pořadí – celkové a na samostatných listech
+            podle kategorií – v něm spočítají vzorce tabulkového procesoru a porovnají ho s výsledkem aplikace (sloupec Shoda).
+          </Typography.Paragraph>
+        ) : (
         <Space orientation="vertical" size={12} style={{ width: '100%' }}>
           <Space>
             <span style={{ width: 70, display: 'inline-block' }}>Formát</span>
@@ -157,6 +172,7 @@ export default function ExportDialog({ title, tab, defaultKeys, official = [], f
             </Typography.Text>
           )}
         </Space>
+        )}
       </Modal>
     </>
   );

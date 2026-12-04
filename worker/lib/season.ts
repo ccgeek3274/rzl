@@ -1,9 +1,9 @@
 // Loads a season from D1 and runs the shared rules engine (standings, Elo) + data-quality checks.
 import type { CrGame } from '../../shared/chessresults';
-import { categoryOf, computeElo, computeStandings, mergeSettings, rankRows, roundPlacements, roundPoints, under8Marker, type EloStep, type SeasonSettings, type StandingRow, type StPlayer } from '../../shared/rzl';
+import { categoryOf, seasonCategories, computeElo, computeStandings, mergeSettings, rankRows, roundPlacements, roundPoints, under8Marker, type EloStep, type SeasonSettings, type StandingRow, type StPlayer } from '../../shared/rzl';
 import { advancingCategories, kpPlaces } from '../../shared/postup';
 import { fold, rzlId, sameRegisteredName, similarNames, splitCrName } from '../../shared/text';
-import type { Issue, ChessczInfo } from '../../shared/types';
+import type { Issue, ChessczInfo, CalcDataDto } from '../../shared/types';
 import { fail } from './http';
 import type { SeasonRow } from './importer';
 import { backfillInstances, type InstanceRow } from './instances';
@@ -282,6 +282,74 @@ export function standingsView(L: LoadedSeason) {
       kp: kp.has(r.playerId),
     };
   });
+}
+
+/** Source data + the application's results for the independent recalculation export (web/src/export/calcWorkbook.ts). */
+export function calcData(L: LoadedSeason): CalcDataDto {
+  const view = standingsView(L);
+  const counted = new Set<number>();
+  for (const r of L.standings) for (const x of Object.values(r.results)) if (x.counted) counted.add(x.entryId);
+  const catRank = new Map<number, number>();
+  for (const c of seasonCategories(L.settings.hd8)) {
+    const rows = view.filter((r) => r.category === c.id).map((r) => ({ ...r }));
+    rankRows(rows);
+    for (const r of rows) catRank.set(r.playerId, r.rank);
+  }
+  const tById = new Map(L.tournaments.map((t) => [t.id, t]));
+  const order = (e: EntryRow) => {
+    const t = tById.get(e.tournament_id)!;
+    return [L.roundById.get(t.round_id)?.ordinal ?? 0, t.grp, e.rank_override ?? e.rank] as const;
+  };
+  const entries = [...L.entries].sort((a, b) => {
+    const [ra, ga, ka] = order(a);
+    const [rb, gb, kb] = order(b);
+    return ra - rb || ga.localeCompare(gb) || ka - kb || a.snr - b.snr;
+  });
+  return {
+    season: { id: L.season.id, name: L.season.name, startYear: L.season.start_year },
+    settings: { bestN: L.settings.bestN, scoring: L.settings.scoring, hd8: L.settings.hd8, kp: L.settings.kp },
+    rounds: L.rounds.map((r) => ({ id: r.id, ordinal: r.ordinal, place: r.place, date: r.date })),
+    tournaments: L.tournaments.map((t) => ({ id: t.id, roundId: t.round_id, grp: t.grp, tnr: t.tnr })),
+    entries: entries.map((e) => ({
+      tournamentId: e.tournament_id,
+      snr: e.snr,
+      crName: e.cr_name,
+      crLokId: e.cr_lok_id,
+      crClub: e.club_raw,
+      rank: e.rank_override ?? e.rank,
+      points: e.points_override ?? e.points,
+      crRank: e.rank_override != null ? e.rank : null,
+      crPoints: e.points_override != null ? e.points : null,
+      playerId: e.player_id,
+      excluded: !!e.excluded,
+      appPlacement: L.placements.get(e.id) ?? null,
+      appCounted: counted.has(e.id),
+    })),
+    players: [...L.players.values()]
+      .sort((a, b) => playerName(a).localeCompare(playerName(b), 'cs'))
+      .map((p) => ({
+        id: p.id,
+        name: playerName(p),
+        gender: p.gender,
+        birthYear: p.birth_year,
+        lokId: p.lok_id,
+        club: p.club_name,
+        region: eligibility(p),
+        regionBy: p.region_override ? 'player' : p.club_region ? 'club' : null,
+        postup: L.postup.get(p.id)?.postup ?? null,
+        postupElo: L.postup.get(p.id)?.postup_elo ?? null,
+      })),
+    app: view.map((r) => ({
+      playerId: r.playerId,
+      rank: r.rank,
+      total: r.total,
+      placementSum: r.placementSum,
+      nTournaments: r.nTournaments,
+      category: r.category,
+      catRank: catRank.get(r.playerId) ?? 0,
+      kp: r.kp,
+    })),
+  };
 }
 
 /** Only warnings / infos that can be fine as they are can be marked "V pořádku"; errors and guessed genders must be resolved. */

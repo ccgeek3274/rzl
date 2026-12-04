@@ -305,3 +305,46 @@ export type EloPostupItem = {
   stale: boolean;
 };
 export type EloScanStep = { done: boolean; clubsDone: string[]; total: number; remaining: number; items?: EloPostupItem[]; warning?: string | null };
+
+/**
+ * Source data for an independent recalculation of the standings (export "Podklady pro nezávislý výpočet"): every
+ * tournament row as printed by chess-results, the operator's decisions (assignment, region, exclusion, corrections,
+ * direct advancements) and the application's own results to compare with (`app*`).
+ */
+export type CalcDataDto = {
+  season: { id: number; name: string; startYear: number };
+  settings: Pick<SeasonSettings, 'bestN' | 'scoring' | 'hd8' | 'kp'>;
+  rounds: { id: number; ordinal: number; place: string; date: string | null }[];
+  tournaments: { id: number; roundId: number; grp: string; tnr: number }[];
+  entries: {
+    tournamentId: number;
+    snr: number;
+    crName: string;
+    crLokId: number | null;
+    crClub: string;
+    /** Effective rank / points (a manual correction applied). */
+    rank: number;
+    points: number;
+    /** Values from chess-results when corrected by hand. */
+    crRank: number | null;
+    crPoints: number | null;
+    playerId: number | null;
+    excluded: boolean;
+    appPlacement: number | null;
+    appCounted: boolean;
+  }[];
+  players: {
+    id: number;
+    name: string;
+    gender: string | null;
+    birthYear: number | null;
+    lokId: number | null;
+    club: string | null;
+    region: 'in' | 'out' | null;
+    regionBy: 'player' | 'club' | null;
+    postup: string | null;
+    postupElo: number | null;
+  }[];
+  /** The application's standings (overall order). */
+  app: { playerId: number; rank: number; total: number; placementSum: number; nTournaments: number; category: Category | null; catRank: number; kp: boolean }[];
+};

@@ -98,6 +98,11 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   `standingsExport` / `playersExport` / `tournamentsExport` = záložky bez výsledků kol (sloupec VT nikde, „D“ vždy před „Nar.“);
   „Podle aktuálních filtrů a řazení“ = `TabView` z karty (u Hráčů nekontrolované filtry/řazení AntD tabulky přes `tableView`
   v `web/src/lib/tableView.ts` – sloupce s filtrem/řazením potřebují `key`). Dialog `ExportButton`. Test `reports.test.ts`.
+  „Podklady pro nezávislý výpočet“ (Pořadí → Export, bez voleb): jeden XLSX pro LibreOffice (`calcWorkbook.ts`, data
+  `GET /seasons/:id/calc-data` = `calcData` v `worker/lib/season.ts`) – všechny řádky turnajů, rozhodnutí a nastavení; pořadí
+  (Celkem + list na kategorii) počítají vzorce (COUNTIFS/SUMIFS, pojmenované oblasti, bez uložených výsledků, přepočet při
+  otevření) a porovnávají s aplikací (Shoda, souhrn na listu Návod). Změna pravidel v `shared/rzl.ts` / `postup.ts` = upravit
+  i vzorce; `calcWorkbook.test.ts` sešit přepočítá v LibreOffice (`soffice`, bez něj se přeskočí) a čeká 0 rozdílů.
 - Příslušnost k regionu: hráč (override) → oddíl/místo → nerozhodnuto (= nepočítá se + chyba v Kontrole).
 - **Postupy** (`shared/postup.ts`, `worker/routes/postup.ts`, Nastavení → Přímé postupy): přímý postup `season_players.postup`
   (`1.10` / `1.2` = Elo ČR standard z listiny k datu, hodnota v `postup_elo`; `mcech` / `mcr`), postupová místa

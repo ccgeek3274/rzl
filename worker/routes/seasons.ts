@@ -4,7 +4,7 @@ import type { HistoryDto, SeasonDto, SeasonSummary, TournamentDto } from '../../
 import { fail, now } from '../lib/http';
 import { logDecision, playerLabel } from '../lib/log';
 import { discover } from '../lib/importer';
-import { getSeason, loadSeason, seasonIssues, standingsView, type TournamentRow } from '../lib/season';
+import { calcData, getSeason, loadSeason, seasonIssues, standingsView, type TournamentRow } from '../lib/season';
 import { seasonPlayersView } from './players';
 import type { AppEnv } from '../types';
 
@@ -130,6 +130,9 @@ seasons.get('/:id/standings', async (c) => {
   const L = await loadSeason(c.env.DB, Number(c.req.param('id')));
   return c.json({ rounds: L.rounds.map((r) => ({ id: r.id, ordinal: r.ordinal, place: r.place, date: r.date })), bestN: L.settings.bestN, rows: standingsView(L) });
 });
+
+/** Source data for the independent recalculation export (public like the standings). */
+seasons.get('/:id/calc-data', async (c) => c.json(calcData(await loadSeason(c.env.DB, Number(c.req.param('id'))))));
 
 seasons.get('/:id/issues', async (c) => {
   const L = await loadSeason(c.env.DB, Number(c.req.param('id')));

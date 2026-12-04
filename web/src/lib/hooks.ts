@@ -68,7 +68,7 @@ export function usePlayerDrawer() {
   };
 }
 
-export const crUrl = (tnr: number, art = 1) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${art}&turdet=YES`;
+export { crUrl } from '../../../shared/text';
 
 /** Operator mode (logged in with the shared password); otherwise the app is read-only. */
 export const useAuth = () => useQuery({ queryKey: ['auth'], queryFn: () => api.get<{ admin: boolean }>('/auth/me'), staleTime: 5 * 60_000 });

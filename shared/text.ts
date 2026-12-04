@@ -45,6 +45,9 @@ export function fmtNum(n: number | null | undefined): string {
   return String(Math.round(n * 100) / 100).replace('.', ',');
 }
 
+/** A tournament on chess-results (art=1: final ranking; `www.` has a broken certificate). */
+export const crUrl = (tnr: number, art = 1) => `https://chess-results.com/tnr${tnr}.aspx?lan=5&art=${art}&turdet=YES`;
+
 /** Own stable player identifier shown in the UI ("R0079"); players.id is AUTOINCREMENT, never reused. */
 export const rzlId = (id: number) => `R${String(id).padStart(4, '0')}`;
 

@@ -3,7 +3,7 @@ import { Button, Input, Popover, Segmented, Space, Switch, Table, Tag, Tooltip, 
 import { EditOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { CATEGORIES, rankRows, seasonCategories, type Category, type StandingRow } from '../../../../shared/rzl';
-import type { RoundDto, StandingDto } from '../../../../shared/types';
+import type { CalcDataDto, RoundDto, StandingDto } from '../../../../shared/types';
 import { fold, matchesRzlId } from '../../../../shared/text';
 import { api } from '../../lib/api';
 import { useAction, useIsAdmin, usePlayerDrawer, useSeason, useStandings } from '../../lib/hooks';
@@ -250,6 +250,15 @@ export function StandingsTab() {
       ]
     : [];
 
+  const calc = {
+    label: 'Podklady pro nezávislý výpočet',
+    hint: 'XLSX se vzorci',
+    build: async () => {
+      const [{ calcExportFile }, d] = await Promise.all([import('../../export/calcWorkbook'), api.get<CalcDataDto>(`/seasons/${id}/calc-data`)]);
+      return calcExportFile(d);
+    },
+  };
+
   return (
     <>
       <Space wrap style={{ marginBottom: 12 }} className="no-print">
@@ -275,7 +284,7 @@ export function StandingsTab() {
         <Space size={6}>
           <Switch size="small" checked={shadeCounted} onChange={setShadeCounted} /> započtené
         </Space>
-        <ExportButton title="Export pořadí" tab={exportTab} defaultKeys={[girls && cat === 'all' ? 'girls' : cat]} official={official} fill={fill} />
+        <ExportButton title="Export pořadí" tab={exportTab} defaultKeys={[girls && cat === 'all' ? 'girls' : cat]} official={official} calc={calc} fill={fill} />
       </Space>
       <Typography.Title level={5} style={{ margin: '0 0 4px' }}>
         {catTitle}
