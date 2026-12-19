@@ -57,6 +57,10 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   za instanci. Stav instance: `open` (k rozhodnutí, řádky se nepočítají) / `auto` (přiřazeno automaticky, ke kontrole) /
   `ok` (potvrzeno). Nová instance: LOK hráče v evidenci + podobné jméno → `auto`; LOK z jiné instance hráče → `auto`;
   jinak podobný hráč → `open` s kandidáty; nikdo podobný → nový hráč `auto`. Řádek bez LOK se nikdy nepřiřadí jen podle jména.
+  Registrace během sezóny (`resolveRegistered`, po importu a v „Doplnit údaje hráčů“): otevřená instance s novým LOK → jediný
+  hráč téhož jména bez LOK (ne ze stejného kola), pokud chess.cz má LOK pod jeho jménem (a rokem) → `auto`, `how = 'lok-cz'`,
+  hráč LOK převezme; přeřazení instance jinam mu ho zase vezme (`releaseRegisteredLok`). Párování → K rozhodnutí: návrh = jednoznačně
+  nejlepší kandidát (★, `proposalOf`), hromadně „Přijmout jisté / zobrazené návrhy“ (přiřazení po jednom přes `/instances/:id/assign`).
 - `entries.match = 'manual'` = výjimka jen pro jeden řádek (řádek nesleduje svou instanci). Jiné hodnoty už se nepoužívají.
 - **LOK s jiným jménem na chess.cz** (`shared/lokcheck.ts`, `decideLok`, tabulka `lok_verdicts`). Hrál vždy ten, kdo je
   jménem v turnaji (podle jména se losuje a usazuje); rozhoduje se jen, komu patří LOK – jednou za LOK, verdikt:
@@ -87,6 +91,9 @@ Pravidla a ověření proti oficiálním PDF: `doc/pravidla.md`. Zdrojová PDF: 
   (shoda / prohozené pořadí / překlep / jméno navíc); známý rozdílný rok narození pár vyřadí. Volba „Nový hráč“ u otevřené
   instance upozornění vůči jejím kandidátům rovnou odklikne.
 - Rok narození neregistrovaných: z karty hráče na chess-results (art=9), čte se jednou za instanci („Doplnit údaje hráčů“).
+  Párování ukazuje u řádku „v turnaji“ rok z karty, u LOK rok z chess.cz (`czBirthYear`, z cache). Jistota (`shared/confidence.ts`)
+  počítá shodu roku jen z nezávislých zdrojů: když je rok hráče v evidenci týž záznam chess.cz, srovnává s kartou jeho dřívější
+  instance (`cardBirthYear`).
 - Kontrola: chyby (červené) a odhadnuté pohlaví nejde „odkliknout“ (`isAckable`), musí se vyřešit; odhady pohlaví mají
   vlastní kartu s hromadným potvrzením (`POST /seasons/:id/genders`). Nenačtené turnaje ani „ke kontrole“ z Párování
   v Kontrole nejsou (mají vlastní záložky); nerozhodnuté instance jsou jedna souhrnná chyba `inst-open`.

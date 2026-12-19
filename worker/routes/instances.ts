@@ -41,11 +41,19 @@ instances.get('/seasons/:id/instances', async (c) => {
     .all<{ instance_id: number }>();
   const recycled = new Set(earlier.results.map((r) => r.instance_id));
   const byId = new Map(L.allPlayers.map((p) => [p.id, p]));
+  // Birth year from the chess-results cards of the player's instances (the latest one read).
+  const cardBirth = new Map(
+    (await db.prepare('SELECT player_id, birth_year FROM player_instances WHERE birth_year IS NOT NULL AND player_id IS NOT NULL ORDER BY id').all<{ player_id: number; birth_year: number }>()).results.map(
+      (r) => [r.player_id, r.birth_year] as const,
+    ),
+  );
   const brief = (p: PlayerRow): PlayerBriefDto => ({
     id: p.id,
     name: playerName(p),
     lokId: p.lok_id,
     birthYear: p.birth_year,
+    birthSource: p.birth_source,
+    cardBirthYear: cardBirth.get(p.id) ?? null,
     club: p.club_name,
     clubId: p.club_id,
     czName: chessczOf(p)?.fullName ?? null,
@@ -91,6 +99,13 @@ instances.get('/seasons/:id/instances', async (c) => {
       ...lokHints({ lokId: i.lok_id, crName: i.cr_name, crBirth: i.birth_year, cz, club, laterCzName }),
     });
   }
+  // Birth years of the LOKs on chess.cz (cached records, one query).
+  const czBirth = new Map<number, number>();
+  for (const r of (await db.prepare("SELECT cache_key, payload FROM chesscz_cache WHERE cache_key LIKE '/members/%'").all<{ cache_key: string; payload: string }>()).results) {
+    const m = JSON.parse(r.payload) as { czeId?: number; birthYear?: number | null } | null;
+    const lok = Number(r.cache_key.split('/')[2]);
+    if (m?.birthYear && lok) czBirth.set(lok, m.birthYear);
+  }
   const playerRounds = roundsByPlayer(L);
   const instRounds = roundsByPlayer(L, 'instance');
   const out: InstanceDto[] = [...L.instances.values()].map((i) => {
@@ -119,6 +134,8 @@ instances.get('/seasons/:id/instances', async (c) => {
       if (i.lok_id && p.lok_id !== i.lok_id) changes.push(`LOK v turnaji ${i.lok_id}, v evidenci aplikace ${p.lok_id ?? 'bez LOK'}`);
       if (!i.lok_id && p.lok_id) changes.push(`v turnaji bez LOK, v evidenci aplikace LOK ${p.lok_id}`);
       if (i.birth_year && p.birth_year && i.birth_year !== p.birth_year) changes.push(`rok narození v turnaji ${i.birth_year}, v evidenci aplikace ${p.birth_year}`);
+      const czYear = !i.birth_year && i.lok_id ? czBirth.get(i.lok_id) : undefined;
+      if (czYear && p.birth_year && czYear !== p.birth_year) changes.push(`rok narození na chess.cz (LOK ${i.lok_id}) ${czYear}, v evidenci aplikace ${p.birth_year}`);
     }
     const candidates =
       i.player_id == null
@@ -155,6 +172,7 @@ instances.get('/seasons/:id/instances', async (c) => {
       clubId: clubOfKey.get(i.club_key) ?? null,
       birthYear: i.birth_year,
       birthChecked: !!i.birth_checked,
+      czBirthYear: i.lok_id ? (czBirth.get(i.lok_id) ?? null) : null,
       firstRound: rows[0]?.round ?? 0,
       recycled: recycled.has(i.id),
       rows,

@@ -4,7 +4,7 @@ import { parseLinked, parseTitle, parseTitleFacts, parseTournament, placeFromTit
 import { clubKey, clubShortName } from '../../shared/clubs';
 import { fetchDetails, fetchPage } from './chessresults';
 import { fail, now } from './http';
-import { dropIfOrphan, instanceForRow, loadIndex, resolveRuledOut } from './instances';
+import { dropIfOrphan, instanceForRow, loadIndex, resolveRegistered, resolveRuledOut } from './instances';
 
 export type SeasonRow = { id: number; name: string; start_year: number; seed_tnr: number; settings: string };
 
@@ -136,6 +136,7 @@ export async function importTournament(db: D1Database, t: TournamentRow, start: 
   // Players created by an earlier import of this tournament whose rows went elsewhere.
   for (const e of existing.results) await dropIfOrphan(db, e.player_id);
   await resolveRuledOut(db, t.season_id);
+  await resolveRegistered(db, t.season_id);
   return { players: parsed.players.length, created };
 }
 

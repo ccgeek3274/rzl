@@ -178,11 +178,35 @@ async function takeInstanceBirth(db: D1Database, inst: InstanceRow, playerId: nu
 }
 
 /**
+ * An instance assigned by `resolveRegistered` goes to someone else: its player took the LOK only because of it, so the
+ * LOK (and what chess.cz said about the player under it) goes back – unless another instance of the player has the LOK too.
+ */
+async function releaseRegisteredLok(db: D1Database, inst: InstanceRow, newPlayerId: number | null) {
+  if (inst.how !== 'lok-cz' || !inst.player_id || !inst.lok_id || inst.player_id === newPlayerId) return;
+  const other = await db
+    .prepare('SELECT 1 FROM player_instances WHERE player_id = ? AND lok_id = ? AND id != ?')
+    .bind(inst.player_id, inst.lok_id, inst.id)
+    .first();
+  if (other) return;
+  await db
+    .prepare(
+      `UPDATE players SET lok_id = NULL, chesscz = NULL, chesscz_at = NULL,
+         gender_source = CASE WHEN gender_source = 'chesscz' THEN 'guess' ELSE gender_source END,
+         birth_year = CASE WHEN birth_source = 'chesscz' THEN NULL ELSE birth_year END,
+         birth_source = CASE WHEN birth_source = 'chesscz' THEN NULL ELSE birth_source END
+       WHERE id = ? AND lok_id = ?`
+    )
+    .bind(inst.player_id, inst.lok_id)
+    .run();
+}
+
+/**
  * Operator assigns an instance to a player (confirmed). A player without LOK takes the instance's LOK when nobody
  * else has it (registration during the season); a wrong LOK is then reported by the chess.cz name check.
  */
 export async function assignInstance(db: D1Database, instanceId: number, playerId: number): Promise<string | null> {
   const inst = await getInstance(db, instanceId);
+  await releaseRegisteredLok(db, inst, playerId);
   const p = await db.prepare('SELECT id, lok_id, surname, first_name FROM players WHERE id = ?').bind(playerId).first<{ id: number; lok_id: number | null; surname: string; first_name: string }>();
   if (!p) fail(404, 'Hráč nenalezen');
   await db
@@ -219,6 +243,7 @@ export async function newPlayerFromInstance(db: D1Database, instanceId: number):
     .prepare('SELECT r.date FROM entries e JOIN tournaments t ON t.id = e.tournament_id JOIN rounds r ON r.id = t.round_id WHERE e.instance_id = ? ORDER BY r.date LIMIT 1')
     .bind(instanceId)
     .first<{ date: string | null }>();
+  await releaseRegisteredLok(db, inst, null);
   const idx = await loadIndex(db);
   const cands = idx.candidates({ nameKey: inst.name_key, lokId: inst.lok_id, clubKey: inst.club_key }, inst.player_id);
   const pid = await createRoot(db, inst.cr_name, inst.lok_id, inst.club_raw, e?.date ?? null);
@@ -370,6 +395,24 @@ export async function decideLok(db: D1Database, instanceId: number, verdict: Lok
   return { playerId: await newPlayerFromInstance(db, instanceId), message: 'Založen nový hráč bez LOK' };
 }
 
+/** Rounds of a season's instances (round ids) and players (round id -> "3B"): one player plays one tournament per round. */
+async function seasonRounds(db: D1Database, seasonId: number) {
+  const rows = await db
+    .prepare(
+      `SELECT e.instance_id, e.player_id, t.round_id, r.ordinal, t.grp FROM entries e JOIN tournaments t ON t.id = e.tournament_id JOIN rounds r ON r.id = t.round_id
+       WHERE t.season_id = ?`
+    )
+    .bind(seasonId)
+    .all<{ instance_id: number | null; player_id: number | null; round_id: number; ordinal: number; grp: string }>();
+  const byInst = new Map<number, Set<number>>();
+  const byPlayer = new Map<number, Map<number, string>>();
+  for (const r of rows.results) {
+    if (r.instance_id != null) (byInst.get(r.instance_id) ?? byInst.set(r.instance_id, new Set()).get(r.instance_id)!).add(r.round_id);
+    if (r.player_id != null) (byPlayer.get(r.player_id) ?? byPlayer.set(r.player_id, new Map()).get(r.player_id)!).set(r.round_id, `${r.ordinal}${r.grp}`);
+  }
+  return { byInst, byPlayer };
+}
+
 /**
  * Open instances of a season whose every candidate is ruled out become a new player like an instance with nobody
  * similar ("auto", to be checked). A candidate is ruled out when it plays in the same round (one tournament per round),
@@ -386,19 +429,7 @@ export async function resolveRuledOut(db: D1Database, seasonId: number): Promise
     .bind(seasonId)
     .all<InstanceRow>();
   if (!open.results.length) return 0;
-  const rows = await db
-    .prepare(
-      `SELECT e.instance_id, e.player_id, t.round_id, r.ordinal, t.grp FROM entries e JOIN tournaments t ON t.id = e.tournament_id JOIN rounds r ON r.id = t.round_id
-       WHERE t.season_id = ?`
-    )
-    .bind(seasonId)
-    .all<{ instance_id: number | null; player_id: number | null; round_id: number; ordinal: number; grp: string }>();
-  const byInst = new Map<number, Set<number>>();
-  const byPlayer = new Map<number, Map<number, string>>();
-  for (const r of rows.results) {
-    if (r.instance_id != null) (byInst.get(r.instance_id) ?? byInst.set(r.instance_id, new Set()).get(r.instance_id)!).add(r.round_id);
-    if (r.player_id != null) (byPlayer.get(r.player_id) ?? byPlayer.set(r.player_id, new Map()).get(r.player_id)!).set(r.round_id, `${r.ordinal}${r.grp}`);
-  }
+  const { byInst, byPlayer } = await seasonRounds(db, seasonId);
   const idx = await loadIndex(db);
   const players = new Map(
     (await db.prepare('SELECT id, surname, first_name, birth_year FROM players').all<{ id: number; surname: string; first_name: string; birth_year: number | null }>()).results.map((p) => [p.id, p])
@@ -434,6 +465,61 @@ export async function resolveRuledOut(db: D1Database, seasonId: number): Promise
       .prepare("UPDATE player_instances SET status = 'auto', how = 'new', decided_at = NULL, reason = ? WHERE id = ?")
       .bind(`Nový hráč – ${why.join('; ')}`, i.id)
       .run();
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Registration during the season: an open instance with a LOK nobody has yet goes ("auto", to be checked) to the only
+ * player with the same name, when that player has no LOK, does not play in the same round and chess.cz registers the
+ * LOK under the player's name (and birth year, when both are known). The player takes the LOK; if the operator gives
+ * the instance to someone else, the LOK goes back (`releaseRegisteredLok`). Other similar players (typo, extra name)
+ * do not block it – the exact name and chess.cz decide. A LOK with a verdict, or chess.cz unavailable, stays open.
+ * Run after each import and in the enrichment.
+ */
+export async function resolveRegistered(db: D1Database, seasonId: number): Promise<number> {
+  const open = await db
+    .prepare(
+      `SELECT * FROM player_instances WHERE status = 'open' AND player_id IS NULL AND lok_id IS NOT NULL
+         AND lok_id NOT IN (SELECT lok_id FROM players WHERE lok_id IS NOT NULL) AND lok_id NOT IN (SELECT lok_id FROM lok_verdicts)
+         AND id IN (SELECT e.instance_id FROM entries e JOIN tournaments t ON t.id = e.tournament_id WHERE t.season_id = ?)`
+    )
+    .bind(seasonId)
+    .all<InstanceRow>();
+  if (!open.results.length) return 0;
+  const { byInst, byPlayer } = await seasonRounds(db, seasonId);
+  let n = 0;
+  for (const i of open.results) {
+    // Players known under exactly this name (their own name or any of their instances).
+    const same = await db
+      .prepare(
+        `SELECT id, lok_id, surname, first_name, birth_year FROM players
+         WHERE name_key = ?1 OR id IN (SELECT player_id FROM player_instances WHERE name_key = ?1 AND player_id IS NOT NULL)`
+      )
+      .bind(i.name_key)
+      .all<{ id: number; lok_id: number | null; surname: string; first_name: string; birth_year: number | null }>();
+    if (same.results.length !== 1) continue;
+    const p = same.results[0];
+    if (p.lok_id) continue;
+    const mine = byInst.get(i.id) ?? new Set<number>();
+    if ([...(byPlayer.get(p.id)?.keys() ?? [])].some((rid) => mine.has(rid))) continue;
+    if (!(await lokFree(db, i.lok_id))) continue;
+    const m = await getMember(db, i.lok_id!);
+    if (m.status === 'unavailable') break;
+    if (m.status !== 'ok') continue;
+    const cz = m.data;
+    const cr = splitCrName(i.cr_name);
+    if (!sameRegisteredName(cz.fullName, `${p.surname} ${p.first_name}`) || !sameRegisteredName(cz.fullName, `${cr.surname} ${cr.firstName}`)) continue;
+    if (cz.birthYear && p.birth_year && cz.birthYear !== p.birth_year) continue;
+    await db.batch([
+      db.prepare('UPDATE players SET lok_id = ? WHERE id = ? AND lok_id IS NULL').bind(i.lok_id, p.id),
+      db
+        .prepare("UPDATE player_instances SET player_id = ?, status = 'auto', how = 'lok-cz', decided_at = NULL, reason = ? WHERE id = ? AND player_id IS NULL")
+        .bind(p.id, `Nové LOK ${i.lok_id} je na chess.cz pod jménem „${cz.fullName}“ – jediný hráč tohoto jména (bez LOK) ho převzal`, i.id),
+    ]);
+    await syncEntries(db, i.id);
+    await syncPlayerClub(db, p.id);
     n++;
   }
   return n;

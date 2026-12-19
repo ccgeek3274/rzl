@@ -10,23 +10,27 @@ type Step = { label: string; run: () => Promise<unknown> };
  * Worker request stays short. Shows progress + errors, can be stopped.
  */
 export function useBatch() {
-  const [state, setState] = useState<{ title: string; done: number; total: number; current: string; errors: string[]; running: boolean } | null>(null);
+  const [state, setState] = useState<{ title: string; done: number; total: number; current: string; errors: string[]; notes?: string[]; running: boolean } | null>(null);
   const stop = useRef(false);
   const invalidate = useInvalidateAll();
 
   async function run(title: string, steps: Step[]) {
     stop.current = false;
     const errors: string[] = [];
-    setState({ title, done: 0, total: steps.length, current: steps[0]?.label ?? '', errors, running: true });
+    const notes: string[] = [];
+    setState({ title, done: 0, total: steps.length, current: steps[0]?.label ?? '', errors, notes, running: true });
     for (let i = 0; i < steps.length; i++) {
       if (stop.current) break;
       setState((s) => s && { ...s, current: steps[i].label });
       try {
-        await steps[i].run();
+        const r = await steps[i].run();
+        // A step may report a remark (e.g. the player did not take the LOK) without failing.
+        const note = r && typeof r === 'object' && 'note' in r ? (r as { note: unknown }).note : null;
+        if (typeof note === 'string' && note) notes.push(`${steps[i].label}: ${note}`);
       } catch (e) {
         errors.push(`${steps[i].label}: ${apiErrorText(e) ?? 'chyba'}`);
       }
-      setState((s) => s && { ...s, done: i + 1, errors: [...errors] });
+      setState((s) => s && { ...s, done: i + 1, errors: [...errors], notes: [...notes] });
     }
     setState((s) => s && { ...s, running: false, current: '' });
     invalidate();
@@ -79,6 +83,11 @@ export function useBatch() {
           <Progress percent={state.total ? Math.round((state.done / state.total) * 100) : 0} size="small" status={state.running ? 'active' : undefined} />
           {state.errors.map((e, i) => (
             <div key={i} style={{ color: '#cf1322' }}>
+              {e}
+            </div>
+          ))}
+          {state.notes?.map((e, i) => (
+            <div key={`n${i}`} style={{ color: '#ad4e00' }}>
               {e}
             </div>
           ))}

@@ -4,8 +4,21 @@ import { fold, similarNames } from './text';
 export type ConfidenceInput = {
   how: string | null; // InstanceHow; null for a candidate of an open instance
   sameRound?: string | null; // the candidate plays in the same round ("3B"): a different person
-  cr: { name: string; lokId: number | null; birthYear: number | null; clubId: number | null };
-  player: { name: string; lokId: number | null; birthYear: number | null; clubId: number | null; czName: string | null };
+  // birthFromCz: the tournament record's birth year is chess.cz's record for its LOK (not a chess-results card).
+  cr: { name: string; lokId: number | null; birthYear: number | null; birthFromCz?: boolean; clubId: number | null };
+  // currentLokId: the player's LOK now (lokId may be shown as before this instance); with birthSource 'chesscz' and the
+  // same LOK, both birth years are the same chess.cz record – no evidence.
+  // cardBirthYear: from a chess-results card of the player's instance – compared instead when the app's year is that same chess.cz record.
+  player: {
+    name: string;
+    lokId: number | null;
+    currentLokId?: number | null;
+    birthYear: number | null;
+    birthSource?: string | null;
+    cardBirthYear?: number | null;
+    clubId: number | null;
+    czName: string | null;
+  };
 };
 
 export type Confidence = { score: number; level: 'high' | 'medium' | 'low'; factors: { text: string; delta: number }[] };
@@ -40,6 +53,7 @@ export function pairingConfidence(i: ConfidenceInput): Confidence {
     else if (!cr.lokId && p.lokId) add('v turnaji bez LOK', -20);
     else add('oba bez LOK – shoda jen podle jména', -30);
     if (i.how === 'lok-instance') add('LOK hráč už měl v jiném turnaji', 0);
+    if (i.how === 'lok-cz') add('LOK převzal podle shody jména na chess.cz (registrace během sezóny)', -5);
     // Name
     const sim = similarNames(key(cr.name), key(p.name));
     if (sim && sim !== 'same') add(sim === 'swap' ? 'jméno v jiném pořadí' : sim === 'typo' ? 'jméno s překlepem' : 'jméno navíc / chybí', -NAME_PENALTY[sim]);
@@ -50,10 +64,15 @@ export function pairingConfidence(i: ConfidenceInput): Confidence {
     const s = similarNames(key(cr.name), key(p.czName));
     if (!s) add(`na chess.cz je LOK ${cr.lokId} „${p.czName}“`, -45);
   }
-  // Birth year (tournament card vs. app); a new player was created from this very record.
+  // Birth year (tournament card or chess.cz for the LOK vs. app); a new player was created from this very record.
   if (i.how !== 'new' && cr.birthYear && p.birthYear) {
-    if (cr.birthYear !== p.birthYear) add(`jiný rok narození (${cr.birthYear} × ${p.birthYear})`, -35);
-    else if (!cr.lokId) add('stejný rok narození', +10);
+    const src = cr.birthFromCz ? ' (chess.cz)' : '';
+    const sameRecord = cr.birthFromCz && p.birthSource === 'chesscz' && (p.currentLokId ?? p.lokId) === cr.lokId;
+    if (cr.birthYear !== p.birthYear) add(`jiný rok narození${src} (${cr.birthYear} × ${p.birthYear})`, -35);
+    else if (!sameRecord) add(`stejný rok narození${src}`, +10);
+    // The app's year is this very chess.cz record: the year from the player's chess-results card is the independent one.
+    else if (p.cardBirthYear === cr.birthYear) add('stejný rok narození (chess.cz × karta hráče na chess-results)', +10);
+    else if (p.cardBirthYear) add(`jiný rok narození na kartě hráče na chess-results (${p.cardBirthYear})`, -20);
   }
   // Club (a change of club is common, so it costs little)
   if (i.how !== 'new' && cr.clubId != null && p.clubId != null) {

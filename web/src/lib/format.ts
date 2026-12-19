@@ -22,6 +22,7 @@ export const INSTANCE_HOW: Record<string, string> = {
   new: 'nový hráč',
   lok: 'podle LOK',
   'lok-instance': 'podle LOK z jiného turnaje',
+  'lok-cz': 'nové LOK, na chess.cz stejné jméno',
   manual: 'ručně',
   legacy: 'převedeno z dřívějška',
 };

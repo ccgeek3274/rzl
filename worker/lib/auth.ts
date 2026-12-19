@@ -62,11 +62,17 @@ export async function login(c: Context<AppEnv>): Promise<Response> {
     return c.json({ error: secret ? 'Nesprávné heslo' : 'Přihlášení není nastavené (chybí ADMIN_PASSWORD)' }, 401);
   }
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
-  setCookie(c, COOKIE, await sessionToken(secret, exp), { httpOnly: true, secure: true, sameSite: 'Strict', path: '/', maxAge: MAX_AGE });
+  setCookie(c, COOKIE, await sessionToken(secret, exp), { httpOnly: true, secure: secureCookie(c), sameSite: 'Strict', path: '/', maxAge: MAX_AGE });
   return c.json({ admin: true });
 }
 
+/**
+ * Secure cookie, except in local dev with DEV_INSECURE_COOKIE=1 in `.dev.vars` (a browser on another device of the LAN
+ * reaches the dev server over plain http and would not keep a Secure cookie). Production never has this variable.
+ */
+const secureCookie = (c: Context<AppEnv>) => c.env.DEV_INSECURE_COOKIE !== '1';
+
 export function logout(c: Context<AppEnv>): Response {
-  deleteCookie(c, COOKIE, { path: '/', secure: true });
+  deleteCookie(c, COOKIE, { path: '/', secure: secureCookie(c) });
   return c.json({ admin: false });
 }

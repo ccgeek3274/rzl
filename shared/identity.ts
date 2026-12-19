@@ -8,8 +8,12 @@ import { clubKey } from './clubs';
 import { nameKey, similarNames, splitCrName } from './text';
 
 export type InstanceStatus = 'open' | 'auto' | 'ok';
-/** How an instance got its player: new root, same LOK as the root, LOK already used by another instance of the root, manual decision, pre-instance data. */
-export type InstanceHow = 'new' | 'lok' | 'lok-instance' | 'manual' | 'legacy';
+/**
+ * How an instance got its player: new root, same LOK as the root, LOK already used by another instance of the root,
+ * new LOK registered on chess.cz under the name of the only same-name player without LOK (who took it, `resolveRegistered`),
+ * manual decision, pre-instance data.
+ */
+export type InstanceHow = 'new' | 'lok' | 'lok-instance' | 'lok-cz' | 'manual' | 'legacy';
 
 export type IdRoot = { id: number; lokId: number | null; nameKey: string; clubKey: string | null };
 export type IdInstance = { id: number; playerId: number | null; nameKey: string; lokId: number | null; clubKey: string };

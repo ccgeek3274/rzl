@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { fail, now } from '../lib/http';
 import { crLabel, logDecision, playerLabel } from '../lib/log';
 import { fetchTournament, importTournament } from '../lib/importer';
-import { assignInstance, dropIfOrphan, newPlayerFromInstance, resolveRuledOut } from '../lib/instances';
+import { assignInstance, dropIfOrphan, newPlayerFromInstance, resolveRegistered, resolveRuledOut } from '../lib/instances';
 import { chessczOf, loadSeason, tournamentView, type PlayerRow } from '../lib/season';
 import { cachedClub, cachedMember, getClubMembers, getMember } from '../lib/chesscz';
 import { sameRegisteredName } from '../../shared/text';
@@ -131,6 +131,7 @@ tournaments.post('/seasons/:id/enrich', async (c) => {
   const { limit = 8 } = await c.req.json<{ limit?: number }>().catch(() => ({ limit: 8 }));
   const db = c.env.DB;
   await resolveRuledOut(db, seasonId);
+  await resolveRegistered(db, seasonId);
   const inSeason = `p.id IN (SELECT e.player_id FROM entries e JOIN tournaments t ON t.id = e.tournament_id WHERE t.season_id = ?1)`;
   // Registered players not yet read from chess.cz.
   const czSql = `SELECT p.*, NULL AS club_name, NULL AS club_region FROM players p WHERE ${inSeason} AND p.lok_id IS NOT NULL AND p.chesscz_at IS NULL`;

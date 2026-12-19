@@ -194,6 +194,10 @@ export type PlayerBriefDto = {
   name: string;
   lokId: number | null;
   birthYear: number | null;
+  /** chesscz | cr | manual | null */
+  birthSource: string | null;
+  /** Birth year read from a chess-results player card of one of the player's instances (independent of chess.cz). */
+  cardBirthYear: number | null;
   club: string | null;
   clubId: number | null;
   /** Name on chess.cz for the player's LOK. */
@@ -232,6 +236,8 @@ export type InstanceDto = {
   clubId: number | null;
   birthYear: number | null;
   birthChecked: boolean;
+  /** Birth year chess.cz registers under the instance's LOK (cached record; a registered player's card is not read). */
+  czBirthYear: number | null;
   /** Round ordinal where the instance first appears in this season. */
   firstRound: number;
   /** Instance existed before this season (recycled). */

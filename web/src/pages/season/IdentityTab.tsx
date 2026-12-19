@@ -43,6 +43,12 @@ function linesOf(i: InstanceDto): Line[] {
   return [{ kind: 'cr' }, ...i.candidates.map((c, n) => ({ kind: 'cand' as const, p: c.player, why: c.why, n: n + 1, sameRound: c.sameRound }))];
 }
 
+/** Birth year of the tournament record: the chess-results card, or chess.cz for its LOK (not when chess.cz has another name there). */
+const crBirth = (i: InstanceDto) => i.birthYear ?? (i.lokCheck ? null : i.czBirthYear);
+
+/** Tournament name as shown ("Surname, First" -> "Surname First"), so it reads like the app's names below it. */
+const crShown = (name: string) => name.replace(/\s*,\s*/g, ' ').trim();
+
 const words = (s: string | null | undefined) =>
   fold(s ?? '')
     .replace(/[^a-z0-9 ]/g, ' ')
@@ -57,8 +63,8 @@ function confOf(i: InstanceDto, l: Line): Confidence | null {
   return pairingConfidence({
     how: l.kind === 'player' ? i.how : null,
     sameRound: l.kind === 'cand' ? l.sameRound : null,
-    cr: { name: i.crName, lokId: i.lokId, birthYear: i.birthYear, clubId: i.clubId },
-    player: l.p,
+    cr: { name: i.crName, lokId: i.lokId, birthYear: crBirth(i), birthFromCz: !i.birthYear && crBirth(i) != null, clubId: i.clubId },
+    player: { ...l.p, currentLokId: l.kind === 'player' ? (i.player?.lokId ?? null) : l.p.lokId },
   });
 }
 
@@ -67,6 +73,23 @@ function instConf(i: InstanceDto): number {
   if (i.lokCheck) return 0;
   const ls = linesOf(i).slice(1);
   return ls.length ? Math.max(...ls.map((l) => confOf(i, l)!.score)) : 0;
+}
+
+/**
+ * Proposed player of an open instance: the best candidate, only when it is clearly the best (no other candidate as
+ * likely) and not ruled out. `sure` = what "Přijmout jisté návrhy" takes (≥ 90 %, the next one at least 20 points lower).
+ */
+type Proposal = { player: PlayerBriefDto; score: number; sure: boolean };
+function proposalOf(i: InstanceDto): Proposal | null {
+  if (i.player || i.lokCheck) return null;
+  const scored = linesOf(i)
+    .filter((l): l is Extract<Line, { kind: 'cand' }> => l.kind === 'cand' && !l.sameRound)
+    .map((l) => ({ player: l.p, score: confOf(i, l)!.score }))
+    .filter((c) => c.score > 0)
+    .sort((a, b) => b.score - a.score);
+  const [best, next] = scored;
+  if (!best || (next && next.score >= best.score)) return null;
+  return { ...best, sure: best.score >= 90 && (!next || best.score - next.score >= 20) };
 }
 
 const LEVEL = { high: { color: 'green', label: 'jisté' }, medium: { color: 'gold', label: 'ověřit' }, low: { color: 'red', label: 'nejisté' } } as const;
@@ -97,7 +120,7 @@ function verdictHint(v: LokVerdict, i: InstanceDto): string {
   if (v === 'cz')
     return `Výsledky patří hráči „${c.cz.fullName}“: změna jména (turnaj má staré jméno), výjimečně opravdu hrála tato osoba. Jméno, pohlaví a rok narození z chess.cz.`;
   if (v === 'cz-error')
-    return `LOK ${c.lokId} patří hráči z turnaje (${i.crName}), chess.cz má u něj chybné jméno. LOK zůstane (Elo, registrace), jméno z turnaje; jméno a pohlaví z chess.cz se nepoužijí. Chybu nahlaste k opravě.`;
+    return `LOK ${c.lokId} patří hráči z turnaje (${crShown(i.crName)}), chess.cz má u něj chybné jméno. LOK zůstane (Elo, registrace), jméno z turnaje; jméno a pohlaví z chess.cz se nepoužijí. Chybu nahlaste k opravě.`;
   return `LOK ${c.lokId} je v turnaji chybné (překlep, cizí záznam). Hráč z turnaje bude veden bez LOK; instance si LOK pamatuje, aby další kola se stejnou chybou přiřadila sama.`;
 }
 
@@ -205,6 +228,18 @@ export function IdentityTab() {
     .sort((a, b) => (sort === 'conf' ? confById.get(a.id)! - confById.get(b.id)! : 0) || a.firstRound - b.firstRound || a.id - b.id);
   const toConfirm = rows.filter((i) => statusOf(i) === 'auto');
   const sure = toConfirm.filter((i) => confById.get(i.id)! >= 90);
+  const proposals = useMemo(() => new Map(data.map((i) => [i.id, proposalOf(i)] as const)), [data]);
+  // Proposals of the shown open instances; two instances proposed to the same player in the same round are left out (one of them is someone else).
+  const toAccept = (() => {
+    const list = rows.filter((i) => statusOf(i) === 'open' && proposals.get(i.id));
+    const clash = new Set<number>();
+    for (const a of list)
+      for (const b of list)
+        if (a.id < b.id && proposals.get(a.id)!.player.id === proposals.get(b.id)!.player.id && a.rows.some((r) => b.rows.some((x) => x.round === r.round)))
+          clash.add(a.id).add(b.id);
+    return list.filter((i) => !clash.has(i.id));
+  })();
+  const sureAccept = toAccept.filter((i) => proposals.get(i.id)!.sure);
 
   const roundLabel = (n: number) => {
     const r = season?.rounds.find((x) => x.ordinal === n);
@@ -217,6 +252,24 @@ export function IdentityTab() {
       content: 'Potvrzujete, že každá z těchto instancí patří uvedenému hráči. Potvrzení jde u instance vrátit.',
       okText: 'Potvrdit',
       onOk: () => batch.run('Potvrzuji', [{ label: `${list.length} instancí`, run: () => api.post('/instances/confirm', { ids: list.map((i) => i.id) }) }]),
+    });
+
+  const acceptList = (list: InstanceDto[], what: string) =>
+    modal.confirm({
+      title: `Přijmout ${list.length} ${what}?`,
+      content: 'Každá z těchto instancí se přiřadí navrženému hráči (★) a potvrdí. Přiřazení jde u instance změnit nebo vrátit ke kontrole.',
+      okText: 'Přijmout',
+      onOk: () =>
+        batch.run(
+          'Přijímám návrhy',
+          list.map((i) => {
+            const p = proposals.get(i.id)!.player;
+            return {
+              label: `${instId(i.id)} ${crShown(i.crName)} → ${p.name} (${rzlId(p.id)})`,
+              run: () => api.post<{ note: string | null }>(`/instances/${i.id}/assign`, { playerId: p.id }),
+            };
+          }),
+        ),
     });
 
   const reassign = (i: InstanceDto) => (
@@ -279,6 +332,29 @@ export function IdentityTab() {
             { value: 'round', label: 'Podle kola' },
           ]}
         />
+        {eff === 'open' && !qk && (
+          <>
+            <Tooltip title="Přiřadí zobrazené instance navrženému hráči (★), pokud má jistotu alespoň 90 % a žádný jiný kandidát se mu neblíží">
+              <Button
+                type="primary"
+                icon={<CheckOutlined />}
+                disabled={!sureAccept.length || batch.running}
+                onClick={() => acceptList(sureAccept, 'jistých návrhů (≥ 90 %)')}
+              >
+                Přijmout jisté návrhy ({sureAccept.length})
+              </Button>
+            </Tooltip>
+            <Tooltip title="Přiřadí každou zobrazenou instanci, která má jednoznačně nejlepšího kandidáta (★), tomuto kandidátovi. Instance bez návrhu (stejně jistí kandidáti, komu patří LOK, nikdo podobný) zůstanou k rozhodnutí.">
+              <Button
+                icon={<CheckOutlined />}
+                disabled={!toAccept.length || batch.running}
+                onClick={() => acceptList(toAccept, 'zobrazených návrhů')}
+              >
+                Přijmout zobrazené návrhy ({toAccept.length})
+              </Button>
+            </Tooltip>
+          </>
+        )}
         {eff === 'auto' && !qk && (
           <>
             <Tooltip title="Potvrdí zobrazená automatická přiřazení s jistotou alespoň 90 %">
@@ -362,9 +438,9 @@ export function IdentityTab() {
                         <span style={{ fontSize: 12, color: '#cf1322' }}>jiný hráč ({l.sameRound})</span>
                       </Tooltip>
                     ) : (
-                      <Tooltip title={l.why}>
-                        <Button size="small" type="primary" ghost onClick={() => assign.mutate({ id: i.id, playerId: l.p.id })}>
-                          Je to on(a)
+                      <Tooltip title={proposals.get(i.id)?.player.id === l.p.id ? `Navrženo (hromadné „Přijmout návrhy“) – ${l.why}` : l.why}>
+                        <Button size="small" type="primary" ghost={proposals.get(i.id)?.player.id !== l.p.id} onClick={() => assign.mutate({ id: i.id, playerId: l.p.id })}>
+                          Je to on(a){proposals.get(i.id)?.player.id === l.p.id ? ' ★' : ''}
                         </Button>
                       </Tooltip>
                     )}
@@ -390,8 +466,8 @@ export function IdentityTab() {
               render: (_, i) =>
                 linesOf(i).map((l, k) =>
                   l.kind === 'cr' ? (
-                    <Cell key={k} title={i.crName}>
-                      {i.crName}
+                    <Cell key={k} title={crShown(i.crName)}>
+                      {crShown(i.crName)}
                     </Cell>
                   ) : l.kind === 'cz' ? (
                     <Cell key={k} diff={words(i.lokCheck!.cz.fullName) !== words(i.crName)} title={i.lokCheck!.cz.fullName}>
@@ -422,17 +498,20 @@ export function IdentityTab() {
               width: 64,
               render: (_, i) =>
                 linesOf(i).map((l, k) => {
-                  const v = l.kind === 'cr' ? i.birthYear : l.kind === 'cz' ? i.lokCheck!.cz.birthYear : l.p.birthYear;
+                  const v = l.kind === 'cr' ? crBirth(i) : l.kind === 'cz' ? i.lokCheck!.cz.birthYear : l.p.birthYear;
+                  const cr = crBirth(i);
                   return (
                     <Cell
                       key={k}
-                      diff={l.kind !== 'cr' && !!v && !!i.birthYear && v !== i.birthYear}
+                      diff={l.kind !== 'cr' && !!v && !!cr && v !== cr}
                       title={
-                        l.kind === 'cr' && !v
+                        l.kind === 'cr' && v && !i.birthYear
+                          ? `Z chess.cz (LOK ${i.lokId})`
+                          : l.kind === 'cr' && !v
                           ? i.birthChecked
                             ? 'Na chess-results neuveden'
                             : i.lokId && !i.lokCheck
-                              ? 'Registrovaný hráč – rok z chess.cz'
+                              ? 'Registrovaný hráč – záznam LOK z chess.cz zatím nenačten (Doplnit údaje hráčů)'
                               : 'Ještě nenačteno z karty hráče (Doplnit údaje hráčů)'
                           : undefined
                       }
